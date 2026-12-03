@@ -15,7 +15,7 @@
         <div class="header-title">Spin the Bottle 🍾❤️</div>
         <div id="tgDots" style="font-size: 18px; cursor:pointer; letter-spacing: 2px; padding: 5px;" onclick="toggleTelegramMenu()">⋮</div>
     </div>
- 
+
     <div class="telegram-modal" id="telegramModal">
         <div class="menu-item" onclick="alert('Bot ochildi')">
             <span class="menu-icon">🤖</span>
@@ -44,7 +44,7 @@
             <span>Foydalanish shartlari</span>
         </div>
     </div>
- 
+
     <div class="top-action-bar" id="topActionBar">
         <!-- Sovg'a rejimida shu qator oq "Sovg'a yuborish" qatoriga almashadi (asl ilovadagidek) -->
         <div class="gift-bar" id="giftBar"></div>
@@ -54,7 +54,7 @@
             </svg>
             <span id="heartCount" style="text-shadow: 0 1px 2px rgba(0,0,0,0.8);">10K</span>
         </div>
- 
+
         <div class="right-controls-group">
             <!-- Liga tugmasi: 10 ta o'pishgacha yashirin, keyin 🏆 bilan o'zi paydo bo'ladi -->
             <div class="round-icon-btn" id="leagueBtn" style="display:none" onclick="openPanel('league')">
@@ -63,22 +63,22 @@
                     <span id="leagueTimer" style="font-size: 8px; opacity: 0.9;">8 soat</span>
                 </div>
             </div>
- 
+
             <div class="round-icon-btn" id="menuBtn" onclick="toggleMainMenu()">
                 <span style="text-shadow: 0 1px 2px rgba(0,0,0,0.8);">☰</span>
             </div>
- 
+
             <div class="round-icon-btn" id="settingsBtn" onclick="toggleSettings()">
                 <span style="text-shadow: 0 1px 2px rgba(0,0,0,0.8);">⚙️</span>
             </div>
- 
+
             <div class="table-round-bg">
                 <div class="table-round-text">
                     <span style="font-size: 8px; opacity: 0.9;">Table</span>
                     <span id="tableNumber" style="font-size: 11px;">229</span>
                 </div>
             </div>
- 
+
             <div class="refresh-svg-btn" id="refreshBtn" onclick="openTableDialog()">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="filter: drop-shadow(0 1px 2px rgba(0,0,0,0.8));">
                     <path d="M23 4v6h-6"></path>
@@ -88,11 +88,11 @@
             </div>
         </div>
     </div>
- 
+
     <div class="profile-overlay" id="profileOverlay" onclick="closeProfile()">
         <div class="profile-card" id="profileCard" onclick="event.stopPropagation()"></div>
     </div>
- 
+
     <!-- Stolni almashtirish (tepa o'ngdagi 🔄 tugmasi) -->
     <div class="table-dialog" id="tableDialog">
         <div class="panel-close" onclick="closeTableDialog()">✕</div>
@@ -100,7 +100,7 @@
         <div class="td-random" onclick="randomTable()">Tasodifiy stol!</div>
         <div class="td-body" id="tableDialogBody"></div>
     </div>
- 
+
     <div class="main-menu" id="mainMenu">
         <div class="main-menu-item" onclick="menuGo('achievements')"><span class="ic">🏅</span>Yutuqlar</div>
         <div class="main-menu-item" onclick="menuGo('kisses')"><span class="ic">🏆</span>Reyting</div>
@@ -112,9 +112,9 @@
         <div class="main-menu-item" onclick="menuGo('testchat')"><span class="ic">🧪</span>Sinash: chat yozuvlari</div>
         <div class="main-menu-item" onclick="menuGo('teststeal')"><span class="ic">🧪</span>Sinash: o'g'irlash</div>
     </div>
- 
+
     <div class="dim-layer" id="dimLayer"></div>
- 
+
     <div class="info-panel" id="infoPanel">
         <div class="panel-close" onclick="closePanel()">✕</div>
         <div class="info-panel-header">
@@ -122,7 +122,7 @@
         </div>
         <div class="info-panel-body" id="infoPanelBody"></div>
     </div>
- 
+
     <!-- Sozlamalar (⚙️): asl ilovadagidek oq oyna -->
     <div class="settings-modal" id="settingsModal">
         <div class="panel-close" onclick="closeSettings()">✕</div>
@@ -151,8 +151,8 @@
         </div>
         <div class="settings-id">🆔 5128430917</div>
     </div>
- 
- 
+
+
     <!-- Admin panel (☰ → Admin panel): faqat bosh admin va adminlarga ko'rinadi -->
     <div class="settings-modal adm-modal" id="adminModal">
         <div class="panel-close" onclick="closeAdmin()">✕</div>
@@ -161,7 +161,7 @@
         <input class="adm-search" id="admSearch" type="text" placeholder="🔎 Ism yoki ID" oninput="renderAdminList()" autocomplete="off">
         <div class="adm-list" id="admList"></div>
     </div>
- 
+
     <!-- ☰ → Uslub: avatar ramkalari (❤️ evaziga) -->
     <div class="settings-modal st-modal" id="styleModal">
         <div class="panel-close" onclick="closeStyle()">✕</div>
@@ -176,7 +176,7 @@
         </div>
         <div class="st-grid" id="stGrid"></div>
     </div>
- 
+
     <!-- ☰ → Reyting: "Eng ko'p o'pilganlar" jadvali (ko'k oyna, asl ilovadagidek) -->
     <div class="settings-modal kb-modal" id="kissBoard">
         <div class="panel-close" onclick="closeKissBoard()">✕</div>
@@ -195,7 +195,7 @@
         <div class="kb-list" id="kbList"></div>
         <div class="kb-me" id="kbMe"></div>
     </div>
- 
+
     <!-- Profil sozlamalari (⚙️ → Profil sozlamalari): o'z profilingizni tahrirlash -->
     <div class="settings-modal ps-modal" id="profileSettingsModal">
         <div class="panel-close" onclick="closeProfileSettings()">✕</div>
@@ -231,7 +231,7 @@
             <button class="ps-save" id="psSave" disabled onclick="saveProfileSettings()">Saqlash</button>
         </div>
     </div>
- 
+
     <!-- Stol sozlamalari: butun ekran o'rtasida (stol maydonidan tashqarida) -->
     <div class="table-settings-modal" id="tableSettingsModal">
         <div class="panel-close" onclick="toggleTableSettings()">✕</div>
@@ -260,10 +260,10 @@
             </select>
         </div>
     </div>
- 
+
     <div class="game-area" id="gameArea">
         <div class="wood-carving" id="woodCarving"></div>
- 
+
         <div class="bottle-wrapper" id="bottle" onclick="tapBottle()">
             <svg viewBox="0 0 160 70" width="100%" height="100%">
                 <defs>
@@ -283,9 +283,9 @@
                 <path d="M 62,47 C 90,53 120,53 142,48" stroke="#b6f5a8" stroke-opacity=".5" stroke-width="2" fill="none" stroke-linecap="round"/>
             </svg>
         </div>
- 
+
         <div class="players-circle" id="playersCircle"></div>
- 
+
         <div class="center-stage" id="centerStage">
             <div class="turn-label" id="turnLabel"></div>
             <div class="center-avatars">
@@ -304,16 +304,16 @@
                 <button class="btn-action btn-kiss" onclick="makeChoice('kiss')">O'pish</button>
             </div>
         </div>
- 
+
         <div class="effect-overlay" id="effectOverlay"></div>
     </div>
- 
+
     <div class="chat-section">
         <!-- Sovg'a rejimida chat o'rnini egallaydi: sovg'alar to'ri -->
         <div class="gift-panel" id="giftPanel"><div class="gp-grid" id="giftGrid"></div></div>
         <div class="gift-close" id="giftClose" onclick="closeGiftMenu()">✕</div>
         <!-- Tablar yo'q: stol chati asosiy; shaxsiy chat faqat profildagi Chat tugmasi bilan ochiladi -->
- 
+
         <div class="side-pills"><button onclick="showToast('Video musiqa tez orada')" aria-label="Video musiqa">🎬</button><button onclick="openPanel('music')" aria-label="Musiqa">🎵</button></div>
         <div class="np-bar" id="npBar" style="display:none">
             <span class="np-eq"><i></i><i></i><i></i></span>
@@ -321,10 +321,10 @@
             <span>🔊</span><input type="range" min="0" max="100" value="60" aria-label="Ovoz">
         </div>
         <div class="chat-feed" id="chatFeed"></div>
- 
+
         <!-- Shaxsiy chatda: kimga yozilayotgani (javob yozishdagidek) -->
         <div class="reply-bar" id="replyBar"></div>
- 
+
         <div class="chat-input-bar">
             <!-- autocomplete="off" va boshqa atributlar brauzerning "avval yozilganlar" ro'yxatini o'chiradi -->
             <input type="text" id="chatInput" name="msg-field-x7" placeholder="Xabar yozing..."
@@ -335,9 +335,7 @@
         </div>
     </div>
 </div>
- 
+
 <script src="script.js"></script>
 </body>
 </html>
-
-                                                             
