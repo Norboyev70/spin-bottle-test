@@ -198,7 +198,10 @@ app.post('/api/board', auth, (req, res) => {
 });
 
 app.get('/health', (_, res) => res.send('ok'));
-app.use(express.static(path.join(__dirname, 'public')));
+// O'yin fayli: public/index.html bo'lsa o'sha, bo'lmasa repozitoriy ildizidagi index.html beriladi
+const hasPublic = require('fs').existsSync(path.join(__dirname, 'public', 'index.html'));
+if (hasPublic) app.use(express.static(path.join(__dirname, 'public')));
+else app.get(['/', '/index.html'], (_, res) => res.sendFile(path.join(__dirname, 'index.html')));
 const server = app.listen(PORT, () => console.log(`Server tayyor: http://localhost:${PORT}`));
 require('./tables')({ server, verifyInitData, DEV_MODE, db, q, ensureUser, awardKiss, state, DAY });
 
