@@ -1,0 +1,253 @@
+'use strict';
+// Stollar: o'rindiqlar, navbat, shisha, tanlovlar, chat, sovg'alar va stol almashtirish (WebSocket, /ws)
+const { WebSocketServer } = require('ws');
+
+module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q, ensureUser, awardKiss }) {
+  const SEATS = 12;
+  const AWAIT_MS = 10000;    // shisha aylantirish uchun navbat egasiga beriladigan vaqt
+  const SPIN_MS = 3300;      // shisha aylanish animatsiyasi
+  const CHOOSE_MS = 10000;   // ikkala o'yinchi uchun BITTA umumiy vaqt
+  const RESULT_MS = 2800;    // natija ko'rsatilgach keyingi navbat
+  const GIFT_TTL = 15 * 60 * 1000;
+
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
+  const online = new Map();      // userId -> conn
+  const tables = new Map();      // tableId -> table
+  const userGifts = new Map();   // userId -> { icon: soni }
+  const giftFeed = [];           // oxirgi tashlangan sovg'alar (lenta uchun)
+
+  const send = (c, o) => { if (c.ws.readyState === 1) c.ws.send(JSON.stringify(o)); };
+  const members = t => t.seats.filter(Boolean);
+  const cast = (t, o, except) => { for (const c of members(t)) if (c !== except) send(c, o); };
+  const rand = a => a[Math.floor(Math.random() * a.length)];
+  const counts = t => {
+    const ms = t ? members(t) : [];
+    const m = ms.filter(c => c.gender === 'M').length;
+    return { m, f: ms.length - m };
+  };
+
+  // ---------- Stol va o'rindiqlar ----------
+  function createTable(id) {
+    if (!id) { do { id = 100 + Math.floor(Math.random() * 900); } while (tables.has(id)); }
+    const t = { id, seats: Array(SEATS + 1).fill(null), turn: null, phase: 'idle', timer: null, deadline: 0, match: null, chat: [] };
+    tables.set(id, t);
+    return t;
+  }
+  function pickOther(exceptId) {
+    const cand = [...tables.values()].filter(t => t.id !== exceptId && members(t).length > 0 && members(t).length < SEATS);
+    return cand.length ? rand(cand) : null;
+  }
+  function pub(c) {
+    const u = q.get.get(c.id) || {};
+    return { seat: c.seat, id: c.id, name: c.name, img: c.img, gender: c.gender, flag: c.flag, frame: c.frame, gifts: c.gifts, stars: u.stars || 0, kisses: u.kisses || 0, hearts: u.hearts || 0 };
+  }
+  function tableMsg(t, c) {
+    return { t: 'table', id: t.id, me: c.seat, seats: members(t).map(pub), turn: t.turn, phase: t.phase, ms: Math.max(0, t.deadline - Date.now()) };
+  }
+  function castTable(t) { for (const c of members(t)) send(c, tableMsg(t, c)); }
+
+  function join(c, t) {
+    const free = []; for (let s = 1; s <= SEATS; s++) if (!t.seats[s]) free.push(s);
+    c.seat = rand(free); c.tableId = t.id; t.seats[c.seat] = c;
+    send(c, { t: 'chat_hist', msgs: t.chat });
+    castTable(t);
+    if (members(t).length >= 2 && t.phase === 'idle') ensureTurn(t);
+  }
+  function leave(c) {
+    const t = tables.get(c.tableId);
+    if (!t) return;
+    const seat = c.seat;
+    t.seats[seat] = null; c.tableId = null; c.seat = 0;
+    c.recent = [t.id, ...c.recent.filter(x => x !== t.id)].slice(0, 6);
+    if (!members(t).length) { clearTimeout(t.timer); tables.delete(t.id); return; }
+    const inMatch = t.match && (t.match.p1 === seat || t.match.p2 === seat);
+    castTable(t);
+    if ((t.phase === 'spin' || t.phase === 'choose') && inMatch) abort(t);
+    else if (t.phase === 'await' && t.turn === seat) { t.turn = nextSeat(t, seat); ensureTurn(t); }
+    else if (members(t).length < 2) ensureTurn(t);
+  }
+
+  // ---------- O'yin: navbat → shisha → tanlov → natija ----------
+  function nextSeat(t, from) {
+    for (let k = 1; k <= SEATS; k++) { const s = ((from - 1 + k) % SEATS) + 1; if (t.seats[s]) return s; }
+    return null;
+  }
+  function ensureTurn(t) {
+    clearTimeout(t.timer); t.match = null;
+    if (members(t).length < 2) { t.phase = 'idle'; t.turn = null; t.deadline = 0; cast(t, { t: 'turn', seat: null }); return; }
+    if (!t.turn || !t.seats[t.turn]) t.turn = nextSeat(t, t.turn || 0);
+    t.phase = 'await'; t.deadline = Date.now() + AWAIT_MS;
+    cast(t, { t: 'turn', seat: t.turn, ms: AWAIT_MS });
+    t.timer = setTimeout(() => doSpin(t), AWAIT_MS + 300);
+  }
+  function doSpin(t) {
+    if (t.phase !== 'await') return;
+    clearTimeout(t.timer);
+    const p1 = t.seats[t.turn];
+    if (!p1) return ensureTurn(t);
+    const others = members(t).filter(c => c !== p1);
+    if (!others.length) return ensureTurn(t);
+    const opposite = others.filter(c => c.gender && p1.gender && c.gender !== p1.gender);   // qoida: avval qarama-qarshi jins
+    const p2 = rand(opposite.length ? opposite : others);
+    t.match = { p1: p1.seat, p2: p2.seat, c1: null, c2: null, b1: null, b2: null, step: 1 };
+    t.phase = 'spin';
+    cast(t, { t: 'spin', from: p1.seat, to: p2.seat });
+    t.timer = setTimeout(() => startChoose(t), SPIN_MS);
+  }
+  function startChoose(t) {
+    if (t.phase !== 'spin') return;
+    t.phase = 'choose'; t.deadline = Date.now() + CHOOSE_MS;
+    cast(t, { t: 'stage', p1: t.match.p1, p2: t.match.p2, ms: CHOOSE_MS });
+    t.timer = setTimeout(() => timeoutChoose(t), CHOOSE_MS + 400);
+  }
+  const boostOf = b => ({ kiss: !!(b && b.kiss), double: !!(b && b.double) });
+  const gainOf = b => { let g = 1; if (b.kiss) g += 2; if (b.double) g *= 2; return Math.min(6, g); };
+  function onChoice(c, msg) {
+    const t = tables.get(c.tableId), m = t && t.match;
+    if (!t || t.phase !== 'choose' || !m) return;
+    const v = msg.v === 'kiss' ? 'kiss' : msg.v === 'refuse' ? 'refuse' : null;
+    if (!v) return;
+    if (m.step === 1 && c.seat === m.p1) {
+      m.c1 = v; m.b1 = boostOf(msg.boost); m.step = 2;
+      cast(t, { t: 'choice', seat: c.seat, v, step: 1 });
+    } else if (m.step === 2 && c.seat === m.p2) {
+      m.c2 = v; m.b2 = boostOf(msg.boost); m.step = 3;
+      cast(t, { t: 'choice', seat: c.seat, v, step: 2 });
+      finish(t, false);
+    }
+  }
+  function timeoutChoose(t) {
+    if (t.phase !== 'choose') return;
+    cast(t, { t: 'timeout' });
+    finish(t, true);
+  }
+  function finish(t, timedOut) {
+    clearTimeout(t.timer);
+    const m = t.match; t.phase = 'result'; t.deadline = 0;
+    if (!timedOut && m.c1 === 'kiss' && m.c2 === 'kiss') {
+      for (const [seat, b] of [[m.p1, m.b1], [m.p2, m.b2]]) { const c = t.seats[seat]; if (c) awardKiss(c.id, gainOf(b)); }
+      cast(t, { t: 'stats', seats: members(t).map(c => { const p = pub(c); return { seat: p.seat, stars: p.stars, kisses: p.kisses, hearts: p.hearts }; }) });
+    }
+    const from = m.p1;
+    t.timer = setTimeout(() => { t.turn = nextSeat(t, from); ensureTurn(t); }, RESULT_MS);
+  }
+  function abort(t) {
+    clearTimeout(t.timer); t.match = null; t.phase = 'idle';
+    cast(t, { t: 'abort' });
+    t.timer = setTimeout(() => ensureTurn(t), 600);
+  }
+
+  // ---------- Xabarlar ----------
+  function onChat(c, msg) {
+    const t = tables.get(c.tableId); if (!t) return;
+    const text = String(msg.text || '').trim().slice(0, 300);
+    const now = Date.now();
+    if (!text || now - c.lastChat < 600) return;
+    c.lastChat = now;
+    const m = { id: c.id, name: c.name, img: c.img, text, ts: now };
+    t.chat.push(m); if (t.chat.length > 40) t.chat.shift();
+    cast(t, { t: 'chat', m });
+  }
+  function onGift(c, msg) {
+    const t = tables.get(c.tableId); if (!t) return;
+    const icon = String(msg.icon || '').slice(0, 24), k = Math.floor(Number(msg.k));
+    if (!icon || !(k >= 0 && k < 500)) return;
+    const to = [...new Set((Array.isArray(msg.to) ? msg.to : []).map(Number))].filter(s => s !== c.seat && t.seats[s]).slice(0, 11);
+    if (!to.length) return;
+    for (const s of to) {
+      const g = t.seats[s].gifts;
+      if (g[icon] || Object.keys(g).length < 40) g[icon] = (g[icon] || 0) + 1;
+    }
+    giftFeed.unshift({ table: t.id, ts: Date.now(), from: { id: c.id, name: c.name, img: c.img }, icon });
+    giftFeed.length = Math.min(giftFeed.length, 40);
+    cast(t, { t: 'gift', from: c.seat, to, k, icon }, c);
+  }
+  const friendIds = id => {
+    const ids = new Set(db.prepare('SELECT id FROM users WHERE referrer_id = ?').all(id).map(r => r.id));
+    const me = q.get.get(id); if (me && me.referrer_id) ids.add(me.referrer_id);
+    return ids;
+  };
+  function onRibbon(c) {
+    const now = Date.now(), recent = [], seen = new Set([c.tableId]);
+    for (const id of c.recent) { if (seen.has(id) || recent.length >= 5) continue; seen.add(id); recent.push({ n: id, ...counts(tables.get(id)) }); }
+    const fr = friendIds(c.id), friends = [];
+    for (const id of fr) { const o = online.get(id); if (o && o.tableId && o.tableId !== c.tableId) friends.push({ id: o.id, name: o.name, img: o.img, table: o.tableId, ...counts(tables.get(o.tableId)) }); }
+    const gifts = [], gseen = new Set();
+    for (const e of giftFeed) {
+      if (now - e.ts > GIFT_TTL || !tables.has(e.table) || e.table === c.tableId || gseen.has(e.table)) continue;
+      gseen.add(e.table); gifts.push({ table: e.table, from: e.from, icon: e.icon, ts: e.ts, ...counts(tables.get(e.table)) });
+      if (gifts.length >= 8) break;
+    }
+    send(c, { t: 'ribbon', recent, friends: friends.slice(0, 10), gifts });
+  }
+  function onSwitch(c, msg) {
+    const cur = tables.get(c.tableId);
+    let target;
+    if (msg.to != null) {
+      const n = Math.floor(Number(msg.to));
+      if (!(n >= 1 && n <= 9999)) return;
+      if (n === c.tableId) return send(c, { t: 'toast', m: 'Siz allaqachon shu stoldasiz' });
+      target = tables.get(n);
+      if (target && members(target).length >= SEATS) return send(c, { t: 'toast', m: "Bu stol to'la" });
+      if (!target) target = createTable(n);
+    } else {
+      target = pickOther(c.tableId);
+      if (!target) return send(c, { t: 'toast', m: "Hozircha boshqa stol yo'q" });
+    }
+    if (cur) leave(c);
+    join(c, target);
+  }
+  function onProfile(c, msg) {
+    if (msg.gender === 'M' || msg.gender === 'F') c.gender = msg.gender;
+    if (typeof msg.flag === 'string') c.flag = msg.flag.slice(0, 8);
+    if (msg.frame === null || Number.isInteger(msg.frame)) c.frame = msg.frame;
+    if (typeof msg.name === 'string' && msg.name.trim()) c.name = msg.name.trim().slice(0, 40);
+    const t = tables.get(c.tableId); if (t) castTable(t);
+  }
+
+  // ---------- Ulanish ----------
+  wss.on('connection', ws => {
+    let c = null, count = 0;
+    const rate = setInterval(() => { count = 0; }, 1000);
+    const helloTimer = setTimeout(() => { if (!c) ws.close(4001, 'hello'); }, 10000);
+    ws.isAlive = true; ws.on('pong', () => { ws.isAlive = true; });
+
+    ws.on('message', raw => {
+      if (++count > 30) return ws.close(4002, 'rate');
+      let msg; try { msg = JSON.parse(raw); } catch { return; }
+      if (!msg || typeof msg.t !== 'string') return;
+      if (!c) {
+        if (msg.t !== 'hello') return;
+        let user = verifyInitData(msg.initData);
+        if (!user && DEV_MODE && msg.dev) user = { id: Number(msg.dev), first_name: 'Dev' + msg.dev, is_premium: !!msg.premium };
+        if (!user || !Number.isFinite(user.id)) return ws.close(4003, 'auth');
+        clearTimeout(helloTimer);
+        ensureUser(user, msg.start_param);
+        const old = online.get(user.id);
+        if (old) { leave(old); old.ws.close(4000, 'replaced'); }
+        if (!userGifts.has(user.id)) userGifts.set(user.id, {});
+        const row = q.get.get(user.id);
+        c = { ws, id: user.id, name: row.name || 'Player', img: row.avatar || '', gender: msg.gender === 'F' ? 'F' : 'M', flag: String(msg.flag || '🇺🇿').slice(0, 8), frame: Number.isInteger(msg.frame) ? msg.frame : null,
+              gifts: userGifts.get(user.id), tableId: null, seat: 0, recent: [], lastChat: 0 };
+        online.set(user.id, c);
+        join(c, pickOther(null) || createTable());
+        return;
+      }
+      switch (msg.t) {
+        case 'spin': { const t = tables.get(c.tableId); if (t && t.phase === 'await' && t.turn === c.seat) doSpin(t); break; }
+        case 'choice': onChoice(c, msg); break;
+        case 'chat': onChat(c, msg); break;
+        case 'gift': onGift(c, msg); break;
+        case 'ribbon': onRibbon(c); break;
+        case 'switch': onSwitch(c, msg); break;
+        case 'profile': onProfile(c, msg); break;
+      }
+    });
+    ws.on('close', () => {
+      clearInterval(rate); clearTimeout(helloTimer);
+      if (c && online.get(c.id) === c) { leave(c); online.delete(c.id); }
+    });
+    ws.on('error', () => {});
+  });
+  setInterval(() => wss.clients.forEach(ws => { if (!ws.isAlive) return ws.terminate(); ws.isAlive = false; ws.ping(); }), 25000).unref();
+};
