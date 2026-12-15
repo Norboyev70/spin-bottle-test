@@ -227,7 +227,7 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
         if (old) { leave(old); old.ws.close(4000, 'replaced'); }
         if (!userGifts.has(user.id)) userGifts.set(user.id, {});
         const row = q.get.get(user.id);
-        c = { ws, id: user.id, name: row.name || 'Player', img: row.avatar || '', gender: msg.gender === 'F' ? 'F' : 'M', flag: String(msg.flag || '🇺🇿').slice(0, 8), frame: Number.isInteger(msg.frame) ? msg.frame : null,
+        c = { ws, id: user.id, name: row.name || 'Player', img: row.avatar || '', gender: row.gender === 'F' || row.gender === 'M' ? row.gender : (msg.gender === 'F' ? 'F' : 'M'), flag: String(msg.flag || '🇺🇿').slice(0, 8), frame: Number.isInteger(msg.frame) ? msg.frame : null,
               gifts: userGifts.get(user.id), tableId: null, seat: 0, recent: [], lastChat: 0 };
         online.set(user.id, c);
         join(c, pickOther(null) || createTable());
