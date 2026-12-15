@@ -45,12 +45,13 @@ CREATE INDEX IF NOT EXISTS idx_kiss_ts ON kiss_events(ts, user_id);
 CREATE INDEX IF NOT EXISTS idx_users_referrer ON users(referrer_id);
 CREATE INDEX IF NOT EXISTS idx_ref_inviter ON referrals(inviter_id);
 `);
-for (const [col, def] of [['stars', 'INTEGER NOT NULL DEFAULT 0'], ['avatar', 'TEXT']]) {
+for (const [col, def] of [['stars', 'INTEGER NOT NULL DEFAULT 0'], ['avatar', 'TEXT'], ['gender', 'TEXT'], ['age', 'INTEGER']]) {
   if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${def}`);
 }
 const q = {
   get: db.prepare('SELECT * FROM users WHERE id = ?'),
   insert: db.prepare('INSERT INTO users (id,name,is_premium,hearts,referrer_id,created_at,avatar) VALUES (?,?,?,?,?,?,?)'),
+  setProfile: db.prepare('UPDATE users SET gender = ?, age = ? WHERE id = ?'),
   touch: db.prepare('UPDATE users SET name = ?, is_premium = ?, avatar = ? WHERE id = ?'),
   kissEv: db.prepare('INSERT INTO kiss_events (user_id, ts) VALUES (?, ?)'),
   addStars: db.prepare('UPDATE users SET stars = stars + ? WHERE id = ?'),
@@ -95,7 +96,7 @@ const linkFor = id => `https://t.me/${BOT_USERNAME}${APP_SHORT_NAME ? '/' + APP_
 function state(id) {
   const u = q.get.get(id);
   return {
-    hearts: u.hearts, kisses: u.kisses, stars: u.stars,
+    hearts: u.hearts, kisses: u.kisses, stars: u.stars, gender: u.gender || null, age: u.age || null,
     rank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE stars > ?').get(u.stars).c,
     invited: q.invited.get(id).c, earned: q.earned.get(id).s,
     link: linkFor(id), dailyReadyAt: u.daily_at ? u.daily_at + DAY : 0
@@ -164,6 +165,16 @@ app.post('/api/sync', auth, (req, res) => {
   if (!u) return res.status(404).json({ error: 'no user' });
   const h = Math.floor(Number(req.body && req.body.hearts));
   if (Number.isFinite(h) && h >= 0 && h < u.hearts) q.setHearts.run(h, id);
+  res.json(state(id));
+});
+
+// Yangi o'yinchi: jins va yosh (bir marta so'raladi)
+app.post('/api/profile', auth, (req, res) => {
+  const id = req.tg.id, u = q.get.get(id);
+  if (!u) return res.status(404).json({ error: 'no user' });
+  const g = req.body && req.body.gender, age = Math.floor(Number(req.body && req.body.age));
+  if ((g !== 'M' && g !== 'F') || !(age >= 13 && age <= 99)) return res.status(400).json({ error: 'bad profile' });
+  q.setProfile.run(g, age, id);
   res.json(state(id));
 });
 
