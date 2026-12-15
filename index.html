@@ -6196,7 +6196,7 @@
     // Demo: o'yinchilar umumiy chatga o'zlari yozib turadi (xabarga bosib javob berib ko'rish uchun)
     const AUTO_LINES = ["Salom hammaga! 👋", "Bugun omadim kelyapti 😄", "Kim menga ❤️ yuboradi?", "Shishani menga aylantiring 😘", "Ajoyib stol ekan!", "Qani, davom etamiz 🍾", "Kim bilan o'pishamiz? 😏", "Menga sovg'a tashlang 🎁", "Hammaga omad!", "Bu stolda yaxshi odamlar ekan 😊"];
     function autoChatLine() {
-        if (window.MP) return;
+        if (window.MP || window.API_ON) return;
         const idx = players.map((_, k) => k).filter(k => k !== 0 && !players[k].banned && !isBlockedIdx(k));
         if (!idx.length) return;
         const p = players[idx[Math.floor(Math.random() * idx.length)]];
@@ -6246,7 +6246,7 @@
         // Siz bosgan har bir joy sizning navbatingizdagi kutishni qayta boshlaydi; boshqaning navbatiga ta'sir qilmaydi
         ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { if (currentPlayerIndex === 0) reset(); }, true));
         setInterval(() => {
-            if (window.MP) { reset(); return; }   // stolda avto-aylantirishni server boshqaradi
+            if (window.MP || window.API_ON) { reset(); return; }   // stolda avto-aylantirishni server boshqaradi
             const bottle = document.getElementById('bottle'), stage = document.getElementById('centerStage');
             const busy = isSpinning || !bottle || bottle.style.display === 'none' || (stage && stage.style.display !== 'none' && stage.style.display !== '')
                 || document.querySelector('.profile-overlay.open, #infoPanel.open, #styleModal.open, #kissBoard.open, #giftPanel.open, #profileSettingsModal.open, #adminModal.open');
@@ -6350,6 +6350,14 @@
         const tg = window.Telegram && window.Telegram.WebApp, qs = new URLSearchParams(location.search), dev = qs.get('dev');
         const sp0 = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || qs.get('startapp') || '';
         let ws = null, mySeat = 0, turnSeat = null, tableId = null, pending = null, ribbon = null, retry = 0, welcomed = false;
+        // Telegram ichida namunaviy (soxta) o'yinchilar umuman ko'rsatilmaydi: stol serverdan kelguncha faqat siz turasiz
+        (function clearFake() {
+            players.length = 1;
+            admirers.length = 0; smileDelta.length = 0; giftSpent.length = 0;
+            admirers.push({ holder: 0, value: 10, stolen: false }); smileDelta.push(0); giftSpent.push(0);
+            chats.general = []; currentPlayerIndex = -1;
+            renderPlayers(); if (currentTab === 'general') renderChat();
+        })();
         const send = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
         window.mpSend = send;
         const bySeat = seat => players.find(p => p.badge === seat);
