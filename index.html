@@ -1597,6 +1597,10 @@
         .chat-input-bar { background: #fff; border: 0; border-top: 1px solid #ebebeb; border-radius: 0; padding: 9px 12px; }
         .chat-input-bar input { color: #222; font-size: 15px; }
         .chat-input-bar input::placeholder { color: #c4c4c4; }
+        /* Telefon ekraniga moslash: stol va chat teng (50/50), chat to'liq ko'rinadi */
+        .app-screen { width: 100%; max-width: 480px; height: 100vh; height: 100dvh; }
+        .game-area { flex: 1 1 0 !important; min-height: 0; }
+        .chat-section { flex: 1 1 0 !important; min-height: 0; }
         .send-btn { width: 38px; height: 38px; font-size: 18px; background: #f7931e; }
         .np-bar { background: #fff; color: #333; border-radius: 22px; margin: 6px 10px 0; box-shadow: 0 1px 6px rgba(0,0,0,.15); }
         .side-pills { position: absolute; right: 0; top: 8px; display: flex; flex-direction: column; gap: 8px; z-index: 5; }
@@ -1894,10 +1898,8 @@
         <div class="main-menu-item" onclick="menuGo('bottle')"><span class="ic">🍾</span>Shisha</div>
         <div class="main-menu-item" onclick="menuGo('styling')"><span class="ic">🖼️</span>Uslub</div>
         <div class="main-menu-item" onclick="menuGo('league')"><span class="ic">⚡</span>Boosterlar</div>
-        <div class="main-menu-item" onclick="menuGo('players')"><span class="ic">👥</span>O'yinchilar</div>
+        <div class="main-menu-item" id="menuPlayers" style="display:none" onclick="menuGo('players')"><span class="ic">👥</span>O'yinchilar</div>
         <div class="main-menu-item" id="menuAdmin" style="display:none" onclick="menuGo('admin')"><span class="ic">👑</span>Admin panel</div>
-        <div class="main-menu-item" onclick="menuGo('testchat')"><span class="ic">🧪</span>Sinash: chat yozuvlari</div>
-        <div class="main-menu-item" onclick="menuGo('teststeal')"><span class="ic">🧪</span>Sinash: o'g'irlash</div>
     </div>
 
     <div class="dim-layer" id="dimLayer"></div>
@@ -3089,6 +3091,11 @@
 
     function spin(forced) {   // forced = {from, to}: serverdan kelgan (stolda haqiqiy o'yinchilar)
         if (isSpinning) return;
+        // Nishon yo'q bo'lsa: shisha aylanmaydi, tovush chiqmaydi, xabar ham chiqmaydi
+        if (!(forced && forced.from != null)) {
+            const cur = players[currentPlayerIndex], strictNow = document.getElementById('genderRule').checked;
+            if (!cur || !players.some((p, idx) => idx !== currentPlayerIndex && !p.banned && !blockedPair(currentPlayerIndex, idx) && (!strictNow || p.gender !== cur.gender))) return;
+        }
         isSpinning = true;
         if (forced && forced.from != null) currentPlayerIndex = forced.from;
 
@@ -3113,7 +3120,7 @@
 
         if (forced && forced.to != null) selectedTargetIndex = forced.to;
         else {
-            if (!validTargets.length) { isSpinning = false; showToast("Stolda nishon bo'ladigan o'yinchi yo'q"); return; }
+            if (!validTargets.length) { isSpinning = false; return; }
             selectedTargetIndex = validTargets[Math.floor(Math.random() * validTargets.length)];
         }
 
@@ -6019,6 +6026,7 @@
     function refreshAdminUi() {
         const r = myRole();
         document.getElementById('menuAdmin').style.display = r === 'user' ? 'none' : '';
+        document.getElementById('menuPlayers').style.display = r === 'user' ? 'none' : '';
         document.getElementById('admDemoRole').textContent = ROLE_NAME[r] + (r === 'super' ? ' (' + admNameOf(SUPER_ADMIN_ID) + ')' : '');
         const dr = document.getElementById('admDemoRole').closest('.settings-row'); if (dr) dr.style.display = demoRole === null ? 'none' : '';
         if (r === 'user') closeAdmin();
@@ -6312,7 +6320,7 @@
                 const ch = players[0].gender !== st.gender;
                 players[0].gender = st.gender; players[0].age = st.age;
                 if (ch && window.mpSend) window.mpSend({ t: 'profile', gender: st.gender });
-            } else if (window.__openOnboarding && !window.__onbAsked) { window.__onbAsked = true; window.__openOnboarding(); }
+            } else if (window.__openOnboarding && !window.__onbAsked) { window.__onbAsked = true; window.__openOnboarding(); }   // faqat yangi o'yinchi (jins hali saqlanmagan) uchun bir marta
             updateHud();
         }
         window.__applyState = apply;
