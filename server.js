@@ -22,7 +22,10 @@ if (!DEV_MODE && !BOT_TOKEN) { console.error('BOT_TOKEN yozilmagan (.env faylini
 if (DEV_MODE) console.warn('⚠️  DEV_MODE yoqilgan: autentifikatsiya o\'chirilgan. Internetda ISHLATMANG!');
 
 // ---------- Baza ----------
-const db = new Database(env.DB_FILE || './data.sqlite');
+const DB_FILE = env.DB_FILE || './data.sqlite';
+try { require('fs').mkdirSync(path.dirname(path.resolve(DB_FILE)), { recursive: true }); }   // papka yo'q bo'lsa (Volume ulanmagan) yaratiladi
+catch (e) { console.warn('DB papkasini yaratib bo\'lmadi:', e.message); }
+const db = new Database(DB_FILE);
 db.pragma('journal_mode = WAL');
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (
@@ -198,6 +201,7 @@ app.post('/api/board', auth, (req, res) => {
 });
 
 app.get('/health', (_, res) => res.send('ok'));
+app.get('/botlink', (_, res) => res.json({ link: BOT_USERNAME ? `https://t.me/${BOT_USERNAME}${APP_SHORT_NAME ? '/' + APP_SHORT_NAME : ''}` : '' }));
 // O'yin fayli: public/index.html bo'lsa o'sha, bo'lmasa repozitoriy ildizidagi index.html beriladi
 const hasPublic = require('fs').existsSync(path.join(__dirname, 'public', 'index.html'));
 if (hasPublic) app.use(express.static(path.join(__dirname, 'public')));
