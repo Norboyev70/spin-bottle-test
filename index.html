@@ -2171,19 +2171,7 @@
 <script>
     // 12 ta o'yinchi (badge 1–12). Avval 4-raqamli o'yinchi yo'q edi.
     const players = [
-        { name: "Norboyev",  badge: 6,  gender: "M", flag: "🇩🇪", img: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=100&q=80" },
-        { name: "Dinara",    badge: 2,  gender: "F", flag: "🇰🇿", img: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80" },
-        { name: "Sardor",    badge: 3,  gender: "M", flag: "🇹🇷", img: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=100&q=80" },
-        { name: "Kamola",    badge: 4,  gender: "F", flag: "🇺🇿", img: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=320&q=90" },
-        { name: "Ramzon",    badge: 5,  gender: "M", flag: "🇬🇧", img: "https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&w=100&q=80" },
-        { name: "Bobur",     badge: 1,  gender: "M", flag: "🇺🇿", img: "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=100&q=80" },
-        { name: "Isomiddin", badge: 7,  gender: "M", flag: "🇰🇬", img: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=100&q=80" },
-        { name: "Jasur",     badge: 8,  gender: "M", flag: "🇹🇯", img: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=100&q=80" },
-        { name: "Laylo",     badge: 9,  gender: "F", flag: "🇯🇵", img: "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=100&q=80" },
-        { name: "Malika",    badge: 10, gender: "F", flag: "🇬🇪", img: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=100&q=80" },
-        { name: "Jahongir",  badge: 11, gender: "M", flag: "🇦🇿", img: "https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?auto=format&fit=crop&w=100&q=80" },
-        // Dinara bilan bir xil rasm edi — boshqa rasmga almashtirildi
-        { name: "Aziza",     badge: 12, gender: "F", flag: "🇷🇺", img: "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&w=100&q=80" }
+        { name: "Norboyev",  badge: 6,  gender: "M", flag: "🇩🇪", img: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=100&q=80" }
     ];
 
     // Bloklash (o'yinchi o'yinchini): bloklangan o'yinchining chatdagi yozuvi va avatar rasmi ko'rinmaydi
@@ -3484,7 +3472,7 @@
             const sender = document.createElement('span');
             sender.className = 'sender';
             sender.style.color = nameColor(msg.name);
-            sender.textContent = msg.name + ':';
+            sender.textContent = msg.sticker ? '' : msg.name + ':';   // simpatiya xabarida faqat avatar ko'rinadi
             if (msg.reply) {
                 const q = document.createElement('div');
                 q.className = 'chat-quote';
@@ -3495,7 +3483,11 @@
             }
             bubble.appendChild(sender);
             // textContent — XSS (HTML kiritish) xavfidan himoya
-            bubble.appendChild(document.createTextNode(' ' + msg.text));
+            if (msg.sticker) {   // simpatiya rasmi (bosilgan o'sha rasm chatda ko'rinadi)
+                const si = document.createElement('img'); si.src = msg.sticker; si.alt = '';
+                si.style.cssText = 'width:44px;height:44px;vertical-align:middle;display:inline-block';
+                bubble.appendChild(si);
+            } else bubble.appendChild(document.createTextNode(' ' + msg.text));
             const tr = document.createElement('div');
             tr.className = 'chat-tr';
             tr.textContent = "Tarjimani ko'rsatish";
@@ -3597,7 +3589,7 @@
     const initialKisses = [0, 24, 7, 16, 2, 19, 1, 12, 3, 1, 9, 1];
     players.forEach((p, i) => { p.hearts = initialHearts[i]; p.stars = initialStars[i]; p.kisses = initialKisses[i]; p.gifts = {}; });
     // Namuna sovg'alar (avatar yonida ko'rinadi)
-    [[1, '🌹'], [3, '🍫'], [5, '☕'], [7, '🧸']].forEach(([i, ic]) => { players[i].gifts[ic] = 1; });
+    [[1, '🌹'], [3, '🍫'], [5, '☕'], [7, '🧸']].forEach(([i, ic]) => { if (players[i]) players[i].gifts[ic] = 1; });
     renderPlayers();
     const stats = { rounds: 0, kisses: 0 };
     // Reyting (liga) faqat 10 ta o'pish to'plagandan keyin ochiladi (stol almashsa ham saqlanadi)
@@ -3739,12 +3731,9 @@
     let currentTable = 229;
     let spinTimer = null;
     let roundTimer = null;
-    let recentTables = [
-        { n: 70, m: 1, f: 0 }, { n: 25, m: 2, f: 1 }, { n: 94, m: 1, f: 1 },
-        { n: 13, m: 2, f: 0 }, { n: 190, m: 0, f: 0 }
-    ];
-    // Do'st qaysi stolda o'ynayapti (namuna): Kamola
-    const tableFriends = [{ idx: 3, table: 118, m: 1, f: 1 }];
+    let recentTables = [];
+    // Do'stlar (server ulanganda haqiqiy ma'lumot keladi)
+    const tableFriends = [];
 
     function tableBottleSvg() {
         return `<svg viewBox="0 0 160 70" width="40" height="18" style="transform: rotate(-45deg)"><path d="M 10,28 L 42,28 C 50,28 54,16 66,13 L 140,13 C 151,13 154,22 154,35 C 154,48 151,57 140,57 L 66,57 C 54,54 50,42 42,42 L 10,42 Z" fill="#3fbf5a" stroke="#2a8f44" stroke-width="5"/></svg>`;
@@ -3849,8 +3838,8 @@
     const kbTabs = [
         { ic: '💋', title: "Eng ko'p o'pilganlar", me: () => myKisses, div: 1 },
         { ic: 'note', title: "Eng ko'p musiqa", me: () => 0, div: 11 },
-        { ic: '❤️', title: "Eng ko'p yurak", me: () => players[0].hearts, div: 7 },
-        { ic: 'pair', title: "Eng ko'p juftliklar", me: () => stats.kisses, div: 9 },
+        { ic: '❤️', title: "Eng ko'p yurak", me: () => (admirers[0] && admirers[0].taken ? admirers[0].value - 1 : 0), div: 7 },
+        { ic: 'pair', title: "Eng ko'p yoqtirish", me: () => collectOf(0), div: 9 },
         { ic: '😊', title: "Eng ko'p muxlis", me: () => collectOf(0), div: 13 }
     ];
     // Musiqa — pushti (SVG), juftlik — ikkita qizil yurak (kichigi oldinda), tabassum — sariq (oddiy emoji)
@@ -3865,8 +3854,8 @@
         // 💋 va 😊: tanlanmagan bo'lsa ko'k tusga o'tkaziladi, tanlansa asl (💋 — qizil)
         return blue ? `<span style="filter:grayscale(1) brightness(0.8) sepia(1) hue-rotate(175deg) saturate(3.2)">${t.ic}</span>` : `<span>${t.ic}</span>`;
     };
-    const kbNames = ['Aziz_07', 'Madina ♡', 'Sardor', 'Dilnoza ✨', 'Jahongir', 'Zarina', 'Otabek', 'Nigora ❀', 'Bekzod', 'Malika', 'Sevinch'];
-    const kbBase = [4130466, 3980931, 3970167, 3902256, 3840005, 3764716, 3581022, 3469018, 3347397, 3200114];
+    const kbNames = [];
+    const kbBase = [];   // soxta reyting yo'q: server ulanmasa bo'sh
     const kbScale = { all: 1, week: 0.012, day: 0.0016 };
     let kbTab = 0;
 
@@ -3903,7 +3892,7 @@
         }).join('');
         const me = players[0];
         const val = t.me();
-        const rank = Math.max(11, 65951 - val * 37);
+        const rank = '—';
         document.getElementById('kbMe').innerHTML = `<div class="kb-row"><img src="${me.img}" alt="" onerror="imgError(this, '${me.name}')">
             <span class="kb-name">${rank}. ${me.name}</span>
             <span class="kb-val"><i>${kbIco(t)}</i>${fmt(val)}</span></div>`;
@@ -4739,7 +4728,16 @@
         requestAnimationFrame(() => { fitSeats(); renderPlayers(); });
     }
     function sendSelfEmoji(emoji) {
-        closeSelfEmojiPanel();
+        // Panel ochiq qoladi (faqat ✕ yoki stolga bosilganda yopiladi); qaysi simayl bosilgani chatga yoziladi
+        const btn = document.querySelector(`#selfEmojiPanel button[onclick="sendSelfEmoji(${emoji})"]`);
+        const label = btn ? btn.getAttribute('aria-label') : '';
+        if (label) {
+            const me = players[0];
+            chats.general.push({ name: me.name, img: me.img, text: '', sticker: SELF_STICKERS[emoji] });   // bosilgan o'sha simpatiya rasmi
+            if (chats.general.length > 60) chats.general.shift();
+            window._forceBottom = true;
+            if (currentTab === 'general') renderChat();
+        }
         // avatar rasmi o'z joyida qoladi; tanlangan stiker (shaffof fon) uning ustida bir necha soniya chiqadi
         const frame = container.children[0] && container.children[0].querySelector('.avatar-frame');
         const src = typeof emoji === 'number' ? SELF_FACE_STICKERS[emoji] : null;
@@ -4779,17 +4777,30 @@
         "Kino, kitob va musiqa 🎬",
         "Oddiy, lekin qiziq inson 🙂"
     ];
-    const profileKisses = [7966, 5120, 3480, 2210, 6045, 1830, 4412, 900, 2750, 3105, 1520, 680];
-    const profileMusic  = [3462, 1820, 2990, 540, 1260, 3900, 720, 2100, 380, 1600, 2450, 90];
-    const profileRank   = [3367, 5120, 4010, 9800, 7450, 2890, 8800, 6100, 11200, 7000, 4900, 15000];
-    const profileSmiles = [326, 112, 540, 78, 205, 410, 66, 190, 33, 150, 275, 12];
+    const profileKisses = Array(12).fill(0);   // server ulanmasa 0; serverdan keladi
+    const profileMusic  = Array(12).fill(0);
+    const profileRank   = Array(12).fill(0);
+    const profileSmiles = Array(12).fill(0);
 
     // Profil orqaga qaytish tarixi: muxlis (Sardor) profiliga o'tsangiz, ✕ bosilganda avvalgi (Malika) profiliga qaytadi
     let profileStack = [];
 
     // ===== Muxlis modeli =====
     // admirers[Y] = { holder: Y ning muxlisi bo'lgan o'yinchi indeksi, value: ❤️ qiymati, stolen: boshqadan olinganmi }
-    const admirers = players.map((_, y) => ({ holder: (y + 5) % players.length, value: 10 + ((y * 7) % 40), stolen: false }));
+    // Muxlis olish (atkaz): narx = muxlikning hozirgi raqami, yurak qaytarilmaydi, raqam 1 ga oshadi
+    function admireTake(i) {
+        const ad = admirers[i];
+        if (!ad) return;
+        if (ad.holder === 0 && ad.taken) return;        // o'zingizda turgan muxlis
+        if (i === 0 && !ad.taken) return;               // o'zingizni birinchi marta ololmaysiz
+        const cost = ad.value;
+        if (players[0].hearts < cost) { showToast("Yurak yetarli emas"); return; }
+        players[0].hearts -= cost;
+        ad.value += 1; ad.holder = 0; ad.taken = true;
+        document.getElementById('heartCount').innerText = fmtHearts(players[0].hearts);
+        openProfile(i, null);
+    }
+    const admirers = players.map((_, y) => ({ holder: -1, value: 1, stolen: false, taken: false }));
     const smileDelta = players.map(() => 0);      // 😊 ga qo'shilgan/ayirilgan muxlis qiymatlari
     const giftSpent = players.map(() => 0);       // Bobur har bir o'yinchiga yuborgan sovg'alar narxi yig'indisi
     const smilesOf = i => profileSmiles[i];
@@ -4805,7 +4816,7 @@
         const prev = a.holder;
         a.from = prev;                             // kimdan olingani
         a.value += 1;                              // har o'g'irlashda muxlis qiymati +1 (33 → 34 → 35)
-        a.holder = newHolder;                      // 🧡 to'plam (collectOf) shundan o'zi yangilanadi: oldingisidan ayriladi, olganga qo'shiladi
+        a.holder = newHolder; a.taken = true;                      // 🧡 to'plam (collectOf) shundan o'zi yangilanadi: oldingisidan ayriladi, olganga qo'shiladi
         a.stolen = true;
         giftSpent[y] = 0;                          // qaytarib olish uchun sovg'alar yangidan hisoblanadi
         if (prev === 0) notifyStolen(y, newHolder);
@@ -4878,14 +4889,20 @@
             </div>
             <div class="profile-toggle" id="profileToggle">${held.length ? '<span onclick="toggleAdmirer()">⌄</span>' : ''}</div>
             <div class="held-list" id="heldList" style="display:none">${held.map(o => `<div class="held-row" onclick="openProfile(${o.y}, ${i})"><img src="${players[o.y].img}" alt="" onerror="imgError(this, '${players[o.y].name}')"><b>${players[o.y].name}</b><span>❤️ ${o.a.value}</span></div>`).join('')}</div>
-            <div class="profile-admirer" id="admirerBlock">
-                <img class="admirer-link" src="${admirer.img}" alt="" onclick="openProfile(${ad.holder}, ${i})" onerror="imgError(this, '${admirer.name}')">
+            ${(() => {
+                const taken = ad.taken, dis = (taken && ad.holder === 0) || (i === 0 && !taken) || (taken && i === 0 && ad.holder === 0);
+                const nm = taken ? admirer.name : "";
+                const im = taken ? admirer.img : HIDDEN_AVATAR;
+                const link = taken ? `onclick="openProfile(${ad.holder}, ${i})"` : '';
+                return `<div class="profile-admirer" id="admirerBlock">
+                <img class="admirer-link" src="${im}" alt="" ${link} onerror="imgError(this, '${taken ? admirer.name : ''}')">
                 <div>
-                    <div class="admirer-title admirer-link" onclick="openProfile(${ad.holder}, ${i})">Muxlis <b>${admirer.name}</b> <sup style="font-size:10px">${admirerLevel}</sup></div>
-                    <div class="admirer-hearts"><span>❤️</span>${admirerHearts}${ad.stolen && ad.from === 0 && ad.holder !== 0 ? '<small style="color:#e53935;font-size:11px;margin-left:8px">💔 sizdan olingan</small>' : ''}</div>
-                    ${ad.holder === 0 ? `<button class="leave-btn" onclick="showToast('Muxlis chiqarildi')">Chiqish</button>` : (i === 0 ? '' : `<button class="leave-btn" onclick="closeProfile(); openGiftMenu(${i})">Muxlisi</button>`)}
+                    <div class="admirer-title ${taken ? 'admirer-link' : ''}" ${link}>${taken ? `Admirer <b>${admirer.name}</b> <sup style="font-size:10px">${admirerLevel}</sup>` : nm}</div>
+                    <div class="admirer-hearts"><span>❤️</span>${ad.value}</div>
+                    <button class="leave-btn" ${dis ? 'disabled' : ''} style="${dis ? 'background:#c9ced6;cursor:default;' : ''}" onclick="admireTake(${i})">Yoqtirish</button>
                 </div>
-            </div>
+            </div>`;
+            })()}
             <div class="profile-sub" id="profileSub"></div>
             <div class="profile-actions">
                 <div class="action-item">
@@ -4993,15 +5010,16 @@
     }
 
     function sendReaction(emoji, i) {
-        const p = players[i];
-        document.getElementById('profileSub').classList.remove('open');
-        document.querySelectorAll('.action-circle').forEach(b => b.classList.remove('on'));
-        openSubName = null;
-        closeProfile();
+        const p = players[i], me = players[0];
+        // Profil va simpatiya paneli ochiq qoladi (faqat X yoki stolga bosilganda yopiladi)
+        chats.general.push({ name: me.name, img: me.img, text: `${p.name}ga ${emoji}` });   // qaysi simpatiya yuborilgani chatda ko'rinadi
+        if (chats.general.length > 60) chats.general.shift();
+        window._forceBottom = true;
+        if (currentTab === 'general') renderChat();
         showToast(`${p.name}ga ${emoji} yuborildi`);
 
         // Tanlangan o'yinchi ustida emoji uchib chiqadi
-        const pos = playerPositions[i];
+        const pos = playerPositions[i] || { x: 0, y: 0 };
         const overlay = document.getElementById('effectOverlay');
         for (let k = 0; k < 5; k++) {
             const span = document.createElement('span');
@@ -6293,6 +6311,7 @@
             refState.count = st.invited; refState.earned = st.earned;
             players[0].hearts = st.hearts; lastSynced = st.hearts;
             players[0].stars = st.stars; window.__rank = st.rank; myKisses = st.kisses;
+            profileKisses[0] = st.kisses; profileMusic[0] = st.music || 0; profileSmiles[0] = st.smiles || 0; profileRank[0] = st.musicRank || 0;
             if (st.dailyReadyAt) hsBonusEnd = st.dailyReadyAt;
             if (st.gender) {
                 const ch = players[0].gender !== st.gender;
@@ -6353,7 +6372,7 @@
         const origKB = renderKissBoard;
         renderKissBoard = function () {
             origKB();                                    // sarlavha va tablar
-            const key = ['kisses', null, 'hearts', null, null][kbTab];
+            const key = ['kisses', 'music', 'likes', 'collect', 'smile'][kbTab];
             const list = document.getElementById('kbList'), meBox = document.getElementById('kbMe');
             const note = t => `<div class="kb-row" style="justify-content:center;opacity:.6">${t}</div>`;
             meBox.innerHTML = '';
@@ -6403,7 +6422,7 @@
         (function clearFake() {
             players.length = 1;
             admirers.length = 0; smileDelta.length = 0; giftSpent.length = 0;
-            admirers.push({ holder: 0, value: 10, stolen: false }); smileDelta.push(0); giftSpent.push(0);
+            admirers.push({ holder: 0, value: 10, stolen: false, taken: false }); smileDelta.push(0); giftSpent.push(0);
             chats.general = []; currentPlayerIndex = -1;
             renderPlayers(); if (currentTab === 'general') renderChat();
         })();
@@ -6459,7 +6478,7 @@
             giftTarget = null;
             // Muxlis hisobi o'yinchi indekslariga bog'liq: tarkib o'zgarsa qayta quriladi
             admirers.length = 0; smileDelta.length = 0; giftSpent.length = 0;
-            players.forEach((_, y) => { admirers.push({ holder: players.length > 1 ? (y + 1) % players.length : 0, value: 10 + ((y * 7) % 40), stolen: false }); smileDelta.push(0); giftSpent.push(0); });
+            players.forEach((_, y) => { admirers.push({ holder: players.length > 1 ? (y + 1) % players.length : 0, value: 10 + ((y * 7) % 40), stolen: false, taken: false }); smileDelta.push(0); giftSpent.push(0); });
             const idx = idxOf(m.turn);
             currentPlayerIndex = idx >= 0 ? idx : -1;
             renderPlayers(); updateHud();
