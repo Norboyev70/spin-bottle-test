@@ -6263,6 +6263,16 @@
         const ON = !!((tg && tg.initData) || dev);
         window.API_ON = ON;
         window.__applyState = () => {};
+        // Serverdan (http/https) ochilgan, lekin Telegram'siz: demo (soxta o'yinchilar) o'rniga "Telegram orqali oching" ekrani
+        if (!ON && /^https?:$/.test(location.protocol) && !/^(localhost|127\.|0\.0\.0\.0)/.test(location.hostname)) {
+            window.__gated = true;
+            const g = document.createElement('div');
+            g.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#2e9a3c;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:30px;text-align:center;font-family:sans-serif';
+            g.innerHTML = '<div style="font-size:64px">🍾</div><div style="font-size:22px;font-weight:700">O\'yinni Telegram orqali oching</div><div style="font-size:15px;opacity:.9">Haqiqiy o\'yinchilar bilan o\'ynash uchun bot ichidagi o\'yin tugmasini bosing.</div><a id="gateBtn" href="#" style="display:none;background:#fff;color:#1f7a2b;font-weight:700;padding:14px 28px;border-radius:14px;text-decoration:none;font-size:17px">Telegram\'da ochish</a>';
+            document.body.appendChild(g);
+            const sp = document.getElementById('splash'); if (sp) sp.remove();
+            fetch('/botlink').then(r => r.json()).then(j => { if (j.link) { const b = document.getElementById('gateBtn'); b.href = j.link; b.style.display = 'inline-block'; } }).catch(() => {});
+        }
         if (!ON) return;
         const headers = () => Object.assign({ 'Content-Type': 'application/json' }, tg && tg.initData ? { 'X-Init-Data': tg.initData } : { 'X-Dev-User': dev });
         const call = async (path, body) => {
