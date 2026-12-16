@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS admin_log (ts INTEGER NOT NULL, by_id INTEGER NOT NUL
 const isBanned = id => !!db.prepare('SELECT 1 FROM bans WHERE id = ?').get(id);
 const roleOf = id => id === ADMIN_ID ? 'super' : db.prepare('SELECT 1 FROM admins WHERE id = ?').get(id) ? 'admin' : 'user';
 // Ism HTML yoki JS kodini buzmasligi uchun tozalanadi (apostrof ’ ga almashadi)
-const cleanName = v => String(v || '').replace(/['`]/g, '’').replace(/[<>"\\\u0000-\u001f]/g, '').trim().slice(0, 64);
+const cleanName = v => String(v || '').replace(/['`]/g, '’').replace(/&/g, '＆').replace(/[<>"\\\u0000-\u001f]/g, '').trim().slice(0, 64);
 const cleanUrl = v => /^https:\/\/[^\s"'<>`\\]+$/.test(String(v || '')) ? String(v) : null;
 const q = {
   get: db.prepare('SELECT * FROM users WHERE id = ?'),
@@ -112,6 +112,8 @@ function state(id) {
     link: linkFor(id), dailyReadyAt: u.daily_at ? u.daily_at + DAY : 0,
     music: u.music || 0, smiles: u.smiles || 0,
     musicRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE music > ?').get(u.music || 0).c,
+    kissRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE kisses > ?').get(u.kisses || 0).c,
+    smileRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE smiles > ?').get(u.smiles || 0).c,
     collect: db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ?').get(id).v,
     likes: (db.prepare('SELECT value - 1 v FROM fans WHERE owner_id = ? AND holder_id IS NOT NULL AND value > 1').get(id) || { v: 0 }).v
   };
@@ -132,11 +134,23 @@ function awardKiss(id, gain) {
   q.addStars.run(Math.min(6, Math.max(1, gain | 0 || 1)), id);
   rewardIfDue(id);
 }
-const lastKiss = new Map();   // oddiy tezlik cheklovi: bir o'yinchidan 2 soniyada 1 ta o'pish
 
 // ---------- API ----------
 const app = express();
 app.disable('x-powered-by');
+// Xavfsizlik sarlavhalari va umumiy tezlik cheklovi (IP bo'yicha, daqiqada RATE_MAX so'rov)
+const RATE_MAX = Number(env.RATE_MAX) || 120;
+const rateHits = new Map();
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  const now = Date.now(), ip = req.ip || 'x';
+  let h = rateHits.get(ip);
+  if (!h || now - h.t > 60000) { h = { t: now, n: 0 }; rateHits.set(ip, h); }
+  if (++h.n > RATE_MAX) return res.status(429).json({ error: 'rate_limited' });
+  next();
+});
+setInterval(() => { const cut = Date.now() - 60000; for (const [ip, h] of rateHits) if (h.t < cut) rateHits.delete(ip); }, 60000).unref();
 app.use(express.json({ limit: '10kb' }));
 
 // Foydalanuvchini bazaga yozadi / yangilaydi. Referal faqat YANGI o'yinchi uchun hisoblanadi, o'zini o'zi taklif qila olmaydi
@@ -293,7 +307,7 @@ app.post('/api/smile-spend', auth, (req, res) => {
 });
 const sendSmile = db.transaction((me, to) => {
   if (!spendSmile.run(1, me, 1).changes) return false;
-  db.prepare('UPDATE users SET smiles = smiles + 1 WHERE id = ?').run(to);
+  db.prepare('UPDATE users SET smiles = smiles + 1 WHERE id = ?').run(me);   // smayl yuborgan odamning o'ziga yoziladi
   return true;
 });
 app.post('/api/smile', auth, (req, res) => {
@@ -304,15 +318,34 @@ app.post('/api/smile', auth, (req, res) => {
 });
 // Lab sovg'asi: narxini server yechadi, qabul qiluvchiga o'pish yoziladi (⭐ va referalga kirmaydi)
 const LIP_GIFTS = { png_lipsheart: 8, png_kisspink: 2, png_kissglossy: 2 };
+db.exec(`CREATE TABLE IF NOT EXISTS lip_pending (pid INTEGER PRIMARY KEY AUTOINCREMENT, from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, ts INTEGER NOT NULL);`);
+// To'lov darhol yechiladi va "kutilayotgan o'pich" yoziladi; o'pishning o'zi sovg'a yuzga tushganda hisoblanadi
 const lipGift = db.transaction((me, to, price) => {
-  if (!spend.run(price, me, price).changes) return false;
-  q.kiss.run(to); q.kissEv.run(to, Date.now());
-  return true;
+  if (!spend.run(price, me, price).changes) return null;
+  return Number(db.prepare('INSERT INTO lip_pending (from_id, to_id, ts) VALUES (?,?,?)').run(me, to, Date.now()).lastInsertRowid);
 });
 app.post('/api/gift-kiss', auth, (req, res) => {
   const me = req.tg.id, to = Math.floor(Number(req.body && req.body.to)), price = LIP_GIFTS[req.body && req.body.gift];
   if (!price || !q.get.get(me) || !targetOk(me, to)) return res.status(400).json({ error: 'bad request' });
-  if (!lipGift(me, to, price)) return res.status(400).json({ error: 'no_hearts', state: state(me) });
+  const pid = lipGift(me, to, price);
+  if (!pid) return res.status(400).json({ error: 'no_hearts', state: state(me) });
+  res.json({ ok: true, pid, state: state(me) });
+});
+// Yuzga tushmagan (eskirgan) kutilayotgan o'pichlarni tozalash: 1 soatdan eski yozuvlar o'chiriladi
+const purgeLip = db.prepare('DELETE FROM lip_pending WHERE ts < ?');
+purgeLip.run(Date.now() - 3600 * 1000);
+setInterval(() => purgeLip.run(Date.now() - 3600 * 1000), 10 * 60 * 1000).unref();
+// Sovg'a yuzga tushganda: faqat o'sha sovg'ani yuborgan odam, har bir to'lov uchun bir marta o'pish yoziladi
+const lipLand = db.transaction((me, pid) => {
+  const row = db.prepare('SELECT to_id FROM lip_pending WHERE pid = ? AND from_id = ?').get(pid, me);
+  if (!row) return false;
+  db.prepare('DELETE FROM lip_pending WHERE pid = ?').run(pid);
+  q.kiss.run(row.to_id); q.kissEv.run(row.to_id, Date.now());
+  return true;
+});
+app.post('/api/gift-kiss-land', auth, (req, res) => {
+  const me = req.tg.id, pid = Math.floor(Number(req.body && req.body.pid));
+  if (!(pid > 0) || !lipLand(me, pid)) return res.status(400).json({ error: 'bad request' });
   res.json({ ok: true, state: state(me) });
 });
 const takeFan = db.transaction((ownerId, me) => {
@@ -353,6 +386,7 @@ app.post('/api/player', auth, (req, res) => {
   res.json({
     id, kisses: u.kisses,
     music: u.music || 0, musicRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE music > ?').get(u.music || 0).c,
+    kissRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE kisses > ?').get(u.kisses || 0).c,
     smiles: u.smiles || 0, smileRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE smiles > ?').get(u.smiles || 0).c,
     collect, collectRank,
     fan: fanState(id, me)
@@ -394,6 +428,7 @@ app.post('/api/admin', auth, (req, res) => {
   } else if (b.action !== 'list') return deny(400, 'bad request');
   res.json({
     role: roleOf(me),
+    superId: ADMIN_ID,
     admins: db.prepare('SELECT id FROM admins').all().map(r => r.id),
     bans: db.prepare('SELECT id FROM bans').all().map(r => ({ id: r.id, name: nameOf(r.id) })),
     reports: db.prepare('SELECT * FROM reports ORDER BY ts DESC LIMIT 100').all().map(r => ({ rid: r.rid, id: r.target_id, name: nameOf(r.target_id), by: nameOf(r.reporter_id), kind: r.kind, t: r.ts })),
