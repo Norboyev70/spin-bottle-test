@@ -4783,6 +4783,8 @@
     const profileMusic  = Array(12).fill(0);
     const profileRank   = Array(12).fill(0);
     const profileSmiles = Array(12).fill(0);
+    const profileCollect = [];       // 💞 yoqtirish olgan (serverdan)
+    const profileCollectRank = [];
 
     // Profil orqaga qaytish tarixi: muxlis (Sardor) profiliga o'tsangiz, ✕ bosilganda avvalgi (Malika) profiliga qaytadi
     let profileStack = [];
@@ -4791,6 +4793,7 @@
     // admirers[Y] = { holder: Y ning muxlisi bo'lgan o'yinchi indeksi, value: ❤️ qiymati, stolen: boshqadan olinganmi }
     // Muxlis olish (atkaz): narx = muxlikning hozirgi raqami, yurak qaytarilmaydi, raqam 1 ga oshadi
     function admireTake(i) {
+        if (window.API_ON && window.__admireServer) { window.__admireServer(i); return; }
         const ad = admirers[i];
         if (!ad) return;
         if (ad.holder === 0 && ad.taken) return;        // o'zingizda turgan muxlis
@@ -4844,7 +4847,8 @@
     }
 
     // from: undefined — yangi profil (tarix tozalanadi); son — shu profildan o'tildi (tarixga qo'shiladi); null — orqaga qaytish
-    function openProfile(i, from) {
+    function openProfile(i, from, quiet) {
+        window.__profIdx = i;
         if (from === undefined) profileStack = [];
         else if (from !== null) profileStack.push(from);
         if (giftTarget !== null) closeGiftMenu();        // profil ochilganda sovg'a oynasi va yonish o'chadi
@@ -4854,6 +4858,7 @@
         document.getElementById('tableSettingsModal').classList.remove('open');
 
         const p = players[i];
+        if (!quiet && window.__refreshProfile) window.__refreshProfile(i);   // serverdan yangi raqamlar
         const level = 18 + ((i * 13) % 53);
         const ad = admirers[i];
         const admirer = players[ad.holder];
@@ -4884,7 +4889,7 @@
                     <div class="stat-line stat-kiss"><span>💋</span>${fmt(profileKisses[i])}</div>
                     <div class="stat-line stat-music"><span>🎵</span>${fmt(profileMusic[i])} <small>${fmt(profileRank[i])} o'rin</small></div>
                     <div class="stat-line" style="color:#d9541e"><span>❤️</span>${fmt(giftsTotal(i))}</div>
-                    <div class="stat-line stat-admire" style="color:#d9541e"><span>💞</span>${fmt(collectOf(i))} <small>${fmt(collectRank(i))} o'rin</small></div>
+                    <div class="stat-line stat-admire" style="color:#d9541e"><span>💞</span>${fmt(window.API_ON ? (profileCollect[i] || 0) : collectOf(i))} <small>${fmt(window.API_ON ? (profileCollectRank[i] || 0) : collectRank(i))} o'rin</small></div>
                     <div class="stat-line stat-smile"><span>😊</span>${fmt(smilesOf(i))}</div>
                 </div>
                 <div class="profile-trophy">🏆</div>
@@ -5721,6 +5726,8 @@
         if (!ytPending) return;
         const price = ytPriceFor();
         if (players[0].hearts < price) { showToast('❤️ yetarli emas'); ytCancel(); return; }
+        const _mt = ytGiftTo !== null && players[ytGiftTo] ? players[ytGiftTo] : null;
+        if (window.API_ON && _mt && _mt.id != null && window.__musicTo) window.__musicTo(_mt, price);   // serverda ham hisoblanadi
         players[0].hearts -= price;
         updateHud();
         const title = ytPending, vid = ytPendingId;
@@ -6306,6 +6313,48 @@
             } catch (e) { return null; }
         };
         window.apiCall = call;
+        // ===== Profil va muxlis: raqamlar serverdan olinadi (reyting bilan bir xil) =====
+        const myTgId = Number((tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || dev || 0);
+        const applyFan = (i, fan) => {
+            if (!fan || i < 0 || i >= admirers.length) return;
+            const ad = { holder: -1, value: fan.value || 1, stolen: false, taken: false };
+            if (fan.taken && fan.holder) {
+                const hid = Number(fan.holder.id);
+                if (hid === myTgId) { ad.holder = 0; ad.taken = true; }
+                else {
+                    const k = players.findIndex((pp, idx) => idx > 0 && Number(pp.id) === hid);
+                    if (k > 0) { ad.holder = k; ad.taken = true; }   // stolda bo'lmagan egasini ismi ko'rinmaydi
+                }
+            }
+            admirers[i] = ad;
+        };
+        window.__refreshProfile = async (i) => {
+            const id = i === 0 ? myTgId : (players[i] && players[i].id != null ? Number(players[i].id) : null);
+            if (!id) return;
+            const r = await call('player', { id });
+            if (!r) return;
+            profileKisses[i] = r.kisses; profileMusic[i] = r.music; profileRank[i] = r.musicRank;
+            profileSmiles[i] = r.smiles; profileCollect[i] = r.collect; profileCollectRank[i] = r.collectRank;
+            applyFan(i, r.fan);
+            if (window.__profIdx === i && document.querySelector('.profile-overlay.open')) openProfile(i, null, true);
+        };
+        window.__admireServer = async (i) => {
+            const id = i === 0 ? myTgId : (players[i] && players[i].id != null ? Number(players[i].id) : null);
+            if (!id) return;
+            let rr = null, r = null;
+            try { rr = await fetch('/api/admire', { method: 'POST', headers: headers(), body: JSON.stringify({ id }) }); r = await rr.json(); } catch (e) { r = null; }
+            if (!r) { showToast("Yoqtirishda xato, qayta urinib ko'ring"); return; }
+            if (r.state) apply(r.state);
+            if (!rr.ok) showToast(r.error === 'no_hearts' ? "❤️ yetarli emas" : "Bu muxlisni olib bo'lmaydi");
+            if (r.fan) applyFan(i, r.fan);
+            await window.__refreshProfile(i);
+        };
+        window.__musicTo = async (to, price) => {
+            try {
+                const r = await fetch('/api/music', { method: 'POST', headers: headers(), body: JSON.stringify({ to: Number(to.id), price }) }).then(x => x.json());
+                if (r && r.state) apply(r.state);
+            } catch (e) { /* server javobi yo'q: keyingi sinxronizatsiyada tuzaladi */ }
+        };
         let lastSynced = Infinity, timer = null;
         function apply(st) {
             if (!st || typeof st.hearts !== 'number') return;
@@ -6487,7 +6536,7 @@
             giftTarget = null;
             // Muxlis hisobi o'yinchi indekslariga bog'liq: tarkib o'zgarsa qayta quriladi
             admirers.length = 0; smileDelta.length = 0; giftSpent.length = 0;
-            players.forEach((_, y) => { admirers.push({ holder: players.length > 1 ? (y + 1) % players.length : 0, value: 10 + ((y * 7) % 40), stolen: false, taken: false }); smileDelta.push(0); giftSpent.push(0); });
+            players.forEach((_, y) => { admirers.push({ holder: -1, value: 1, stolen: false, taken: false }); smileDelta.push(0); giftSpent.push(0); });
             const idx = idxOf(m.turn);
             currentPlayerIndex = idx >= 0 ? idx : -1;
             renderPlayers(); updateHud();
