@@ -412,6 +412,63 @@ app.post('/api/admin', auth, (req, res) => {
   });
 });
 
+// ---------- To'lov: yurak sotib olish (Telegram Payments) ----------
+// PAYMENT_PROVIDER_TOKEN bor bo'lsa: so'mda (Click/Payme, BotFather orqali), bo'lmasa: Telegram Stars (XTR).
+// Narx faqat shu yerda (serverda) belgilanadi; klient faqat nechta yurak olishni aytadi.
+const PROVIDER_TOKEN = env.PAYMENT_PROVIDER_TOKEN || '';
+const CURRENCY = env.PAYMENT_CURRENCY || (PROVIDER_TOKEN ? 'UZS' : 'XTR');
+const STAR_SOM = Number(env.STAR_SOM) || 300;          // 1 ⭐ taxminan necha so'm (Stars rejimida narx shundan hisoblanadi)
+const WEBHOOK_SECRET = env.WEBHOOK_SECRET || '';
+const PACKS_SOM = { 1000: 12000, 10000: 120000, 30000: 360000, 50000: 600000, 70000: 840000, 100000: 1200000 };   // klientdagi HSHOP_PACKS bilan bir xil
+// Telegram'ga yuboriladigan summa: UZS da tiyin (so'm * 100), XTR da yulduz soni
+const amountFor = hearts => CURRENCY === 'XTR' ? Math.max(1, Math.round(PACKS_SOM[hearts] / STAR_SOM)) : PACKS_SOM[hearts] * 100;
+db.exec(`CREATE TABLE IF NOT EXISTS payments (charge_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, hearts INTEGER NOT NULL, amount INTEGER NOT NULL, currency TEXT NOT NULL, ts INTEGER NOT NULL);`);
+const tgApi = async (method, body) => {
+  const r = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return r.json();
+};
+// payload: "<foydalanuvchi id>:<yurak soni>" — to'lov kelganda ikkalasi ham qayta tekshiriladi
+const parsePayload = p => { const m = /^(\d{1,15}):(\d{1,7})$/.exec(String(p || '')); return m ? { uid: Number(m[1]), hearts: Number(m[2]) } : null; };
+const creditPayment = db.transaction((chargeId, uid, hearts, amount, currency) => {
+  if (!db.prepare('INSERT OR IGNORE INTO payments (charge_id,user_id,hearts,amount,currency,ts) VALUES (?,?,?,?,?,?)').run(chargeId, uid, hearts, amount, currency, Date.now()).changes) return false;   // takroriy xabar — ikki marta yurak berilmaydi
+  q.addHearts.run(hearts, uid);
+  return true;
+});
+app.post('/api/invoice', auth, async (req, res) => {
+  try {
+    const id = req.tg.id, hearts = Math.floor(Number(req.body && req.body.hearts));
+    if (!PACKS_SOM[hearts] || !q.get.get(id)) return res.status(400).json({ error: 'bad request' });
+    if (!BOT_TOKEN || (CURRENCY !== 'XTR' && !PROVIDER_TOKEN)) return res.status(503).json({ error: 'payments_off' });
+    const j = await tgApi('createInvoiceLink', {
+      title: `${hearts} ❤️`, description: `Spinuz the Bottle: ${hearts} ta yurak`,
+      payload: `${id}:${hearts}`, provider_token: CURRENCY === 'XTR' ? '' : PROVIDER_TOKEN, currency: CURRENCY,
+      prices: [{ label: `${hearts} ❤️`, amount: amountFor(hearts) }]
+    });
+    if (!j.ok) { console.error('createInvoiceLink:', j.description); return res.status(502).json({ error: 'invoice_failed' }); }
+    res.json({ link: j.result });
+  } catch (e) { console.error(e); res.status(502).json({ error: 'invoice_failed' }); }
+});
+// Telegram shu manzilga yangilanishlarni yuboradi (setWebhook, quyida README'da)
+app.post('/tg-webhook', async (req, res) => {
+  if (WEBHOOK_SECRET && req.get('X-Telegram-Bot-Api-Secret-Token') !== WEBHOOK_SECRET) return res.sendStatus(403);
+  res.sendStatus(200);   // Telegram'ga darhol javob; qolganini orqada bajaramiz
+  try {
+    const u = req.body || {}, pc = u.pre_checkout_query, sp = u.message && u.message.successful_payment;
+    const valid = (payload, from, amount, currency) => {
+      const p = parsePayload(payload);
+      return p && PACKS_SOM[p.hearts] && p.uid === from && currency === CURRENCY && amount === amountFor(p.hearts) && q.get.get(p.uid) && !isBanned(p.uid) ? p : null;
+    };
+    if (pc) {
+      const ok = !!valid(pc.invoice_payload, pc.from && pc.from.id, pc.total_amount, pc.currency);
+      await tgApi('answerPreCheckoutQuery', ok ? { pre_checkout_query_id: pc.id, ok: true } : { pre_checkout_query_id: pc.id, ok: false, error_message: "To'lovni tekshirib bo'lmadi. Qayta urinib ko'ring." });
+    } else if (sp) {
+      const from = u.message.from && u.message.from.id, p = valid(sp.invoice_payload, from, sp.total_amount, sp.currency);
+      if (p) creditPayment(sp.telegram_payment_charge_id, p.uid, p.hearts, sp.total_amount, sp.currency);
+      else console.error('Noto\'g\'ri to\'lov xabari:', JSON.stringify(sp));   // pul yechilgan bo'lishi mumkin — qo'lda tekshiring
+    }
+  } catch (e) { console.error('webhook:', e); }
+});
+
 app.get('/botlink', (_, res) => res.json({ link: BOT_USERNAME ? `https://t.me/${BOT_USERNAME}${APP_SHORT_NAME ? '/' + APP_SHORT_NAME : ''}` : '' }));
 app.get('/health', (_, res) => res.send('ok'));
 // O'yin fayli: public/index.html bo'lsa o'sha, bo'lmasa repozitoriy ildizidagi index.html beriladi
