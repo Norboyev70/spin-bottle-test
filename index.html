@@ -4847,6 +4847,15 @@
     }
 
     // from: undefined — yangi profil (tarix tozalanadi); son — shu profildan o'tildi (tarixga qo'shiladi); null — orqaga qaytish
+    // Profil raqamlari (alohida blok): serverdan yangilanganda faqat shu qism almashadi, karta qayta chizilmaydi
+    const statsHtml = i => {
+        const fmt = n => (n || 0).toLocaleString('en-US').replace(/,/g, ' ');
+        return `<div class="stat-line stat-kiss"><span>💋</span>${fmt(profileKisses[i])}</div>
+                    <div class="stat-line stat-music"><span>🎵</span>${fmt(profileMusic[i])} <small>${fmt(profileRank[i])} o'rin</small></div>
+                    <div class="stat-line" style="color:#d9541e"><span>❤️</span>${fmt(giftsTotal(i))}</div>
+                    <div class="stat-line stat-admire" style="color:#d9541e"><span>💞</span>${fmt(window.API_ON ? (profileCollect[i] || 0) : collectOf(i))} <small>${fmt(window.API_ON ? (profileCollectRank[i] || 0) : collectRank(i))} o'rin</small></div>
+                    <div class="stat-line stat-smile"><span>😊</span>${fmt(smilesOf(i))}</div>`;
+    };
     function openProfile(i, from, quiet) {
         window.__profIdx = i;
         if (from === undefined) profileStack = [];
@@ -4885,13 +4894,7 @@
             </div>`}
             <div class="profile-bio">${profileBios[i]}</div>
             <div class="profile-stats">
-                <div>
-                    <div class="stat-line stat-kiss"><span>💋</span>${fmt(profileKisses[i])}</div>
-                    <div class="stat-line stat-music"><span>🎵</span>${fmt(profileMusic[i])} <small>${fmt(profileRank[i])} o'rin</small></div>
-                    <div class="stat-line" style="color:#d9541e"><span>❤️</span>${fmt(giftsTotal(i))}</div>
-                    <div class="stat-line stat-admire" style="color:#d9541e"><span>💞</span>${fmt(window.API_ON ? (profileCollect[i] || 0) : collectOf(i))} <small>${fmt(window.API_ON ? (profileCollectRank[i] || 0) : collectRank(i))} o'rin</small></div>
-                    <div class="stat-line stat-smile"><span>😊</span>${fmt(smilesOf(i))}</div>
-                </div>
+                <div id="profStatLines">${statsHtml(i)}</div>
                 <div class="profile-trophy">🏆</div>
             </div>
             <div class="profile-toggle" id="profileToggle">${held.length ? '<span onclick="toggleAdmirer()">⌄</span>' : ''}</div>
@@ -5727,7 +5730,7 @@
         const price = ytPriceFor();
         if (players[0].hearts < price) { showToast('❤️ yetarli emas'); ytCancel(); return; }
         const _mt = ytGiftTo !== null && players[ytGiftTo] ? players[ytGiftTo] : null;
-        if (window.API_ON && _mt && _mt.id != null && window.__musicTo) window.__musicTo(_mt, price);   // serverda ham hisoblanadi
+        if (window.API_ON && window.__musicTo && (_mt ? _mt.id != null : window.__myTgId)) window.__musicTo(_mt || { id: window.__myTgId }, price);   // serverda ham hisoblanadi: tanlangan o'yinchiga yoki (hammaga bo'lsa) o'zingizga
         players[0].hearts -= price;
         updateHud();
         const title = ytPending, vid = ytPendingId;
@@ -6315,6 +6318,7 @@
         window.apiCall = call;
         // ===== Profil va muxlis: raqamlar serverdan olinadi (reyting bilan bir xil) =====
         const myTgId = Number((tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || dev || 0);
+        window.__myTgId = myTgId;
         const applyFan = (i, fan) => {
             if (!fan || i < 0 || i >= admirers.length) return;
             const ad = { holder: -1, value: fan.value || 1, stolen: false, taken: false };
@@ -6335,8 +6339,12 @@
             if (!r) return;
             profileKisses[i] = r.kisses; profileMusic[i] = r.music; profileRank[i] = r.musicRank;
             profileSmiles[i] = r.smiles; profileCollect[i] = r.collect; profileCollectRank[i] = r.collectRank;
+            const before = JSON.stringify(admirers[i]);
             applyFan(i, r.fan);
-            if (window.__profIdx === i && document.querySelector('.profile-overlay.open')) openProfile(i, null, true);
+            if (window.__profIdx !== i || !document.querySelector('.profile-overlay.open')) return;
+            if (JSON.stringify(admirers[i]) !== before) { openProfile(i, null, true); return; }   // muxlis o'zgarsa karta yangilanadi
+            const box = document.getElementById('profStatLines');
+            if (box) box.innerHTML = statsHtml(i);
         };
         window.__admireServer = async (i) => {
             const id = i === 0 ? myTgId : (players[i] && players[i].id != null ? Number(players[i].id) : null);
