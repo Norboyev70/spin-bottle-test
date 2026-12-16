@@ -99,7 +99,7 @@ function state(id) {
     link: linkFor(id), dailyReadyAt: u.daily_at ? u.daily_at + DAY : 0,
     music: u.music || 0, smiles: u.smiles || 0,
     musicRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE music > ?').get(u.music || 0).c,
-    collect: db.prepare('SELECT COALESCE(SUM(paid), 0) v FROM fans WHERE holder_id = ?').get(id).v,
+    collect: db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ?').get(id).v,
     likes: (db.prepare('SELECT value - 1 v FROM fans WHERE owner_id = ? AND holder_id IS NOT NULL AND value > 1').get(id) || { v: 0 }).v
   };
 }
@@ -204,9 +204,9 @@ app.post('/api/board', auth, (req, res) => {
     mine = mr ? mr.v : 0;
     rank = db.prepare('SELECT COUNT(*) + 1 c FROM fans WHERE holder_id IS NOT NULL AND value - 1 > ?').get(mine).c;
   } else if (tab === 'collect') {
-    top = db.prepare('SELECT u.id, u.name, u.avatar img, c.v FROM (SELECT holder_id id, SUM(paid) v FROM fans WHERE holder_id IS NOT NULL GROUP BY holder_id) c JOIN users u ON u.id = c.id WHERE c.v > 0 ORDER BY c.v DESC, u.id LIMIT ?').all(limit);
-    mine = db.prepare('SELECT COALESCE(SUM(paid), 0) v FROM fans WHERE holder_id = ?').get(me).v;
-    rank = db.prepare('SELECT COUNT(*) + 1 c FROM (SELECT SUM(paid) v FROM fans WHERE holder_id IS NOT NULL GROUP BY holder_id) WHERE v > ?').get(mine).c;
+    top = db.prepare('SELECT u.id, u.name, u.avatar img, c.v FROM (SELECT holder_id id, SUM(value) v FROM fans WHERE holder_id IS NOT NULL GROUP BY holder_id) c JOIN users u ON u.id = c.id WHERE c.v > 0 ORDER BY c.v DESC, u.id LIMIT ?').all(limit);
+    mine = db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ?').get(me).v;
+    rank = db.prepare('SELECT COUNT(*) + 1 c FROM (SELECT SUM(value) v FROM fans WHERE holder_id IS NOT NULL GROUP BY holder_id) WHERE v > ?').get(mine).c;
   } else if (tab === 'music' || tab === 'smile') {
     const col = tab === 'music' ? 'music' : 'smiles';
     top = db.prepare(`SELECT id, name, avatar img, ${col} v FROM users WHERE ${col} > 0 ORDER BY ${col} DESC, id LIMIT ?`).all(limit);
@@ -306,6 +306,22 @@ app.post('/api/admire', auth, (req, res) => {
   const body = { fan: fanState(ownerId, me), state: state(me) };
   if (!r.ok) return res.status(400).json(Object.assign({ error: r.reason }, body));
   res.json(Object.assign({ ok: true, cost: r.cost }, body));
+});
+
+// Profil ma'lumoti (boshqa o'yinchi): reyting jadvallari bilan bir xil formulalar
+app.post('/api/player', auth, (req, res) => {
+  const me = req.tg.id, id = Math.floor(Number(req.body && req.body.id));
+  const u = q.get.get(id);
+  if (!u) return res.status(404).json({ error: 'no target' });
+  const collect = db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ?').get(id).v;
+  const collectRank = db.prepare('SELECT COUNT(*) + 1 c FROM (SELECT SUM(value) v FROM fans WHERE holder_id IS NOT NULL GROUP BY holder_id) WHERE v > ?').get(collect).c;
+  res.json({
+    id, kisses: u.kisses,
+    music: u.music || 0, musicRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE music > ?').get(u.music || 0).c,
+    smiles: u.smiles || 0, smileRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE smiles > ?').get(u.smiles || 0).c,
+    collect, collectRank,
+    fan: fanState(id, me)
+  });
 });
 
 app.get('/health', (_, res) => res.send('ok'));
