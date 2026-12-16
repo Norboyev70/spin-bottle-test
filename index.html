@@ -1139,6 +1139,7 @@
             cursor: pointer;
             z-index: 2;
         }
+        .profile-top { position:absolute; left:-6px; top:14px; z-index:3; background:#ffb31f; color:#fff; font-weight:700; font-size:15px; letter-spacing:1px; padding:6px 14px 6px 12px; border-radius:0 4px 4px 0; box-shadow:0 2px 6px rgba(0,0,0,.35); }
         .profile-photo {
             position: relative;
             width: 100%;
@@ -2252,8 +2253,8 @@
     }
     window.imgError = imgError;
     // Ism HTML yoki JS kodini buzmasligi uchun tozalanadi
-    function cleanName(v) { return String(v || '').replace(/['`]/g, '’').replace(/[<>"\\\u0000-\u001f]/g, '').slice(0, 64); }
-    const cleanImg = v => /["'<>`\\\s]/.test(String(v || '')) && !String(v).startsWith('data:') ? '' : String(v || '');   // inline onerror="imgError(...)" uchun global qilish
+    function cleanName(v) { return String(v || '').replace(/['`]/g, '’').replace(/&/g, '＆').replace(/[<>"\\\u0000-\u001f]/g, '').slice(0, 64); }
+    const cleanImg = v => { const x = String(v || ''); return (/^https:\/\/[^\s"'<>`\\]+$/.test(x) || /^data:image\/[^\s"'<>`\\]+$/.test(x)) ? x : ''; };   // faqat https yoki data:image; qo'shtirnoq/bo'shliqsiz
 
     function toggleTelegramMenu() {
         closePanel();
@@ -3837,7 +3838,7 @@
         { ic: 'note', title: "Eng ko'p musiqa", me: () => 0, div: 11 },
         { ic: '❤️', title: "Eng ko'p yurak", me: () => (admirers[0] && admirers[0].taken ? admirers[0].value - 1 : 0), div: 7 },
         { ic: 'pair', title: "Eng ko'p yoqtirish", me: () => collectOf(0), div: 9 },
-        { ic: '😊', title: "Eng ko'p muxlis", me: () => collectOf(0), div: 13 }
+        { ic: '😊', title: "Eng ko'p tabassum", me: () => collectOf(0), div: 13 }
     ];
     // Musiqa — pushti (SVG), juftlik — ikkita qizil yurak (kichigi oldinda), tabassum — sariq (oddiy emoji)
     // blue=true: tanlanmagan tab — hammasi osmon rangida; tanlangani (va ro'yxatdagi) — asl rangda (yurak va o'pish qizil)
@@ -4815,6 +4816,12 @@
         const profileKisses = Array(12).fill(0);   // server ulanmasa 0; serverdan keladi
     const profileMusic  = Array(12).fill(0);
     const profileRank   = Array(12).fill(0);
+    const profileKissRank = Array(12).fill(0), profileSmileRank = Array(12).fill(0);
+    // TOP: o'pich, musiqa, smayl yoki yoqtirish reytingida 1–10 o'rin (va hisob noldan katta)
+    const isTopIdx = i => (profileKisses[i] > 0 && profileKissRank[i] >= 1 && profileKissRank[i] <= 10)
+        || ((profileMusic[i] || 0) > 0 && profileRank[i] >= 1 && profileRank[i] <= 10)
+        || ((profileSmiles[i] || 0) > 0 && profileSmileRank[i] >= 1 && profileSmileRank[i] <= 10)
+        || ((profileCollect[i] || 0) > 0 && (profileCollectRank[i] || 0) >= 1 && profileCollectRank[i] <= 10);
     const profileSmiles = Array(12).fill(0);
     const profileCollect = [];       // 💞 yoqtirish olgan (serverdan)
     const profileCollectRank = [];
@@ -4912,6 +4919,7 @@
         document.getElementById('profileCard').innerHTML = `
             <div class="profile-close" onclick="profileBack()">✕</div>
             <div class="profile-photo">
+                <div class="profile-top" id="profTop" style="display:${isTopIdx(i) ? 'block' : 'none'}">TOP</div>
                 <img src="${bigImg}" alt="${p.name}" onerror="imgError(this, '${p.name}')">
                 <div class="profile-frames-btn" onclick="event.stopPropagation(); closeProfile(); openStyle()" title="Ramkalar"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></div>
                 ${i === 0 ? '' : `<div class="profile-warn" onclick="event.stopPropagation(); toggleProfMenu()" title="Shikoyat / bloklash">!</div>`}
@@ -6045,7 +6053,7 @@
 
     // ===== Admin panel: bosh admin, adminlar, bloklash, ❤️ berish =====
     // Haqiqiy (ko'p o'yinchili) versiyada rol va ruxsatlar serverda Telegram ID bo'yicha tekshiriladi.
-    const SUPER_ADMIN_ID = 8711342484;   // Bosh lider — Norboyevning Telegram ID si
+    let SUPER_ADMIN_ID = 8711342484;   // zaxira; asl qiymat serverdan keladi (superId)   // Bosh lider — Norboyevning Telegram ID si
     players[0].id = 0;   // Telegram ID kirganda qo'yiladi
     const ADM_KEY = 'stb_admin_v1';
     const adm = { admins: [], banned: [], added: {}, log: [], reports: [] };
@@ -6331,8 +6339,10 @@
             if (!r) return;
             profileKisses[i] = r.kisses; profileMusic[i] = r.music; profileRank[i] = r.musicRank;
             profileSmiles[i] = r.smiles; profileCollect[i] = r.collect; profileCollectRank[i] = r.collectRank;
+            profileKissRank[i] = r.kissRank; profileSmileRank[i] = r.smileRank;
             const before = JSON.stringify(admirers[i]);
             applyFan(i, r.fan);
+            const tp = document.getElementById('profTop'); if (tp && window.__profIdx === i) tp.style.display = isTopIdx(i) ? 'block' : 'none';
             if (window.__profIdx !== i || !document.querySelector('.profile-overlay.open')) return;
             if (JSON.stringify(admirers[i]) !== before) { openProfile(i, null, true); return; }   // muxlis o'zgarsa karta yangilanadi
             const box = document.getElementById('profStatLines');
@@ -6374,7 +6384,7 @@
             players[0].hearts = Math.max(0, st.hearts - pending); lastSynced = st.hearts;
             if (st.role) setRole(st.role);
             players[0].stars = st.stars; window.__rank = st.rank; myKisses = st.kisses;
-            profileKisses[0] = st.kisses; profileMusic[0] = st.music || 0; profileSmiles[0] = st.smiles || 0; profileRank[0] = st.musicRank || 0;
+            profileKisses[0] = st.kisses; profileMusic[0] = st.music || 0; profileSmiles[0] = st.smiles || 0; profileRank[0] = st.musicRank || 0; profileKissRank[0] = st.kissRank || 0; profileSmileRank[0] = st.smileRank || 0;
             if (typeof st.smileWallet === 'number') { window.__smileWallet = st.smileWallet; updateSmileChip(); }
             if (st.dailyReadyAt) hsBonusEnd = st.dailyReadyAt;
             if (st.gender) {
@@ -6449,6 +6459,7 @@
         const admin = async (action, data) => {
             const r = await post('admin', Object.assign({ action }, data));
             if (!r || r.error) { showToast('Amal bajarilmadi'); return false; }
+            if (r.superId) SUPER_ADMIN_ID = r.superId;
             adm.admins = r.admins; adm.bans = r.bans; adm.banned = r.bans.map(x => x.id); adm.reports = r.reports; adm.log = r.log;
             players.forEach(p => p.banned = adm.banned.includes(p.id));
             setRole(r.role); renderPlayers();
