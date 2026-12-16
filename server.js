@@ -269,9 +269,10 @@ const spendFor = db.transaction((me, to, amount, col) => {
 });
 function targetOk(me, to) { return Number.isFinite(to) && to !== me && !!q.get.get(to); }
 app.post('/api/music', auth, (req, res) => {
-  const me = req.tg.id, to = Math.floor(Number(req.body && req.body.to)), price = Math.floor(Number(req.body && req.body.price));
-  if (!targetOk(me, to) || !(price > 0 && price <= 100)) return res.status(400).json({ error: 'bad request' });
-  if (!spendFor(me, to, price, 'music')) return res.status(400).json({ error: 'no_hearts', state: state(me) });
+  // Har qanday musiqa xaridi narxi qadar XARIDOR (sizning) musiqa raqamini oshiradi, kimga qo'yilishidan qat'i nazar
+  const me = req.tg.id, price = Math.floor(Number(req.body && req.body.price));
+  if (!q.get.get(me) || !(price > 0 && price <= 100)) return res.status(400).json({ error: 'bad request' });
+  if (!spendFor(me, me, price, 'music')) return res.status(400).json({ error: 'no_hearts', state: state(me) });
   res.json({ ok: true, state: state(me) });
 });
 app.post('/api/smile', auth, (req, res) => {
