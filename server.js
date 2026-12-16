@@ -17,6 +17,7 @@ const REWARD_PREMIUM = Number(env.REF_REWARD_PREMIUM) || 50;
 const DAILY_REWARD = Number(env.DAILY_REWARD) || 10;
 const DEV_MODE = env.DEV_MODE === '1';
 const DAY = 24 * 3600 * 1000;
+const ADMIN_ID = Number(env.ADMIN_ID) || 8711342484;          // Bosh lider
 
 if (!DEV_MODE && !BOT_TOKEN) { console.error('BOT_TOKEN yozilmagan (.env faylini tekshiring)'); process.exit(1); }
 if (DEV_MODE) console.warn('⚠️  DEV_MODE yoqilgan: autentifikatsiya o\'chirilgan. Internetda ISHLATMANG!');
@@ -42,9 +43,20 @@ CREATE INDEX IF NOT EXISTS idx_kiss_ts ON kiss_events(ts, user_id);
 CREATE INDEX IF NOT EXISTS idx_users_referrer ON users(referrer_id);
 CREATE INDEX IF NOT EXISTS idx_ref_inviter ON referrals(inviter_id);
 `);
-for (const [col, def] of [['stars', 'INTEGER NOT NULL DEFAULT 0'], ['avatar', 'TEXT'], ['music', 'INTEGER NOT NULL DEFAULT 0'], ['smiles', 'INTEGER NOT NULL DEFAULT 0'], ['gender', 'TEXT'], ['age', 'INTEGER']]) {
+for (const [col, def] of [['stars', 'INTEGER NOT NULL DEFAULT 0'], ['avatar', 'TEXT'], ['music', 'INTEGER NOT NULL DEFAULT 0'], ['smiles', 'INTEGER NOT NULL DEFAULT 0'], ['gender', 'TEXT'], ['age', 'INTEGER'], ['smile_wallet', 'INTEGER NOT NULL DEFAULT 0']]) {
   if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${def}`);
 }
+db.exec(`
+CREATE TABLE IF NOT EXISTS admins (id INTEGER PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS bans (id INTEGER PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS reports (rid INTEGER PRIMARY KEY AUTOINCREMENT, reporter_id INTEGER NOT NULL, target_id INTEGER NOT NULL, kind TEXT NOT NULL, ts INTEGER NOT NULL, UNIQUE (reporter_id, target_id, kind));
+CREATE TABLE IF NOT EXISTS admin_log (ts INTEGER NOT NULL, by_id INTEGER NOT NULL, text TEXT NOT NULL);
+`);
+const isBanned = id => !!db.prepare('SELECT 1 FROM bans WHERE id = ?').get(id);
+const roleOf = id => id === ADMIN_ID ? 'super' : db.prepare('SELECT 1 FROM admins WHERE id = ?').get(id) ? 'admin' : 'user';
+// Ism HTML yoki JS kodini buzmasligi uchun tozalanadi (apostrof ’ ga almashadi)
+const cleanName = v => String(v || '').replace(/['`]/g, '’').replace(/&/g, '＆').replace(/[<>"\\\u0000-\u001f]/g, '').trim().slice(0, 64);
+const cleanUrl = v => /^https:\/\/[^\s"'<>`\\]+$/.test(String(v || '')) ? String(v) : null;
 const q = {
   get: db.prepare('SELECT * FROM users WHERE id = ?'),
   setProfile: db.prepare('UPDATE users SET gender = ?, age = ? WHERE id = ?'),
@@ -85,7 +97,8 @@ function auth(req, res, next) {
     user = { id: Number(req.get('X-Dev-User')), first_name: 'Dev' + req.get('X-Dev-User'), is_premium: req.get('X-Dev-Premium') === '1' };
   }
   if (!user || !Number.isFinite(user.id)) return res.status(401).json({ error: 'unauthorized' });
-  req.tg = user; next();
+  if (isBanned(user.id)) return res.status(403).json({ error: 'banned' });
+  req.tg = user; rateLimit(req, res, next);
 }
 
 // ---------- Yordamchilar ----------
@@ -93,11 +106,13 @@ const linkFor = id => `https://t.me/${BOT_USERNAME}${APP_SHORT_NAME ? '/' + APP_
 function state(id) {
   const u = q.get.get(id);
   return {
-    hearts: u.hearts, kisses: u.kisses, stars: u.stars, gender: u.gender || null, age: u.age || null,
+    hearts: u.hearts, smileWallet: u.smile_wallet, role: roleOf(id), kisses: u.kisses, stars: u.stars, gender: u.gender || null, age: u.age || null,
     rank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE stars > ?').get(u.stars).c,
     invited: q.invited.get(id).c, earned: q.earned.get(id).s,
     link: linkFor(id), dailyReadyAt: u.daily_at ? u.daily_at + DAY : 0,
     music: u.music || 0, smiles: u.smiles || 0,
+    kissRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE kisses > ?').get(u.kisses).c,
+    smileRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE smiles > ?').get(u.smiles || 0).c,
     musicRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE music > ?').get(u.music || 0).c,
     collect: db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ?').get(id).v,
     likes: (db.prepare('SELECT value - 1 v FROM fans WHERE owner_id = ? AND holder_id IS NOT NULL AND value > 1').get(id) || { v: 0 }).v
@@ -119,24 +134,34 @@ function awardKiss(id, gain) {
   q.addStars.run(Math.min(6, Math.max(1, gain | 0 || 1)), id);
   rewardIfDue(id);
 }
-const lastKiss = new Map();   // oddiy tezlik cheklovi: bir o'yinchidan 2 soniyada 1 ta o'pish
+// Umumiy tezlik cheklovi: bir kalitga (foydalanuvchi ID yoki IP) daqiqasiga RATE_MAX so'rov
+const RATE_MAX = Number(env.RATE_MAX) || 120, hits = new Map();
+setInterval(() => hits.clear(), 60000).unref();
+function rateLimit(req, res, next) {
+  const key = (req.tg && req.tg.id) || req.ip;
+  const n = (hits.get(key) || 0) + 1; hits.set(key, n);
+  if (n > RATE_MAX) return res.status(429).json({ error: 'too_many_requests' });
+  next();
+}
 
 // ---------- API ----------
 const app = express();
 app.disable('x-powered-by');
+app.use((_, res, next) => { res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' }); next(); });
 app.use(express.json({ limit: '10kb' }));
 
 // Foydalanuvchini bazaga yozadi / yangilaydi. Referal faqat YANGI o'yinchi uchun hisoblanadi, o'zini o'zi taklif qila olmaydi
 function ensureUser(t, startParam) {
-  const name = [t.first_name, t.last_name].filter(Boolean).join(' ') || t.username || '';
+  const name = cleanName([t.first_name, t.last_name].filter(Boolean).join(' ') || t.username) || 'Player';
+  const photo = cleanUrl(t.photo_url);
   const isPrem = t.is_premium ? 1 : 0;
   const existing = q.get.get(t.id);
   if (!existing) {
     const m = /^ref_(\d{1,15})$/.exec(String(startParam || ''));
     const inviter = m ? Number(m[1]) : null;
     const ok = inviter && inviter !== t.id && q.get.get(inviter);
-    q.insert.run(t.id, name, isPrem, START_HEARTS, ok ? inviter : null, Date.now(), t.photo_url || null);
-  } else q.touch.run(name, isPrem, t.photo_url || existing.avatar || null, t.id);
+    q.insert.run(t.id, name, isPrem, START_HEARTS, ok ? inviter : null, Date.now(), photo);
+  } else q.touch.run(name, isPrem, photo || existing.avatar || null, t.id);
   return q.get.get(t.id);
 }
 app.post('/api/me', auth, (req, res) => {
@@ -144,28 +169,14 @@ app.post('/api/me', auth, (req, res) => {
   res.json(state(req.tg.id));
 });
 
-app.post('/api/kiss', auth, (req, res) => {
-  const id = req.tg.id;
+// O'pishlar faqat stoldagi o'yin orqali (tables.js -> awardKiss) yoziladi.
+// Sarflangan miqdor yuboriladi (qoldiq emas): orada kelgan mukofot yo'qolmaydi
+const spend = db.prepare('UPDATE users SET hearts = hearts - ? WHERE id = ? AND hearts >= ?');
+app.post('/api/spend', auth, (req, res) => {
+  const id = req.tg.id, n = Math.floor(Number(req.body && req.body.amount));
   if (!q.get.get(id)) return res.status(404).json({ error: 'no user' });
-  const now = Date.now();
-  if (now - (lastKiss.get(id) || 0) >= 2000) {
-    lastKiss.set(id, now);
-    q.kiss.run(id);
-    q.kissEv.run(id, now);
-    // ⭐ ball: oddiy o'pish +1, boosterlar bilan ko'pi bilan 6 (brauzer yuboradi, shuning uchun yuqori chegara bor)
-    const gain = Math.min(6, Math.max(1, Math.floor(Number(req.body && req.body.gain)) || 1));
-    q.addStars.run(gain, id);
-    rewardIfDue(id);
-  }
-  res.json(state(id));
-});
-
-// Yurak faqat KAMAYISHI mumkin (sovg'a/ramka sotib olish). Ko'paytirish faqat serverdan (referal, kunlik bonus).
-app.post('/api/sync', auth, (req, res) => {
-  const id = req.tg.id, u = q.get.get(id);
-  if (!u) return res.status(404).json({ error: 'no user' });
-  const h = Math.floor(Number(req.body && req.body.hearts));
-  if (Number.isFinite(h) && h >= 0 && h < u.hearts) q.setHearts.run(h, id);
+  if (!(n > 0 && n <= 10000000)) return res.status(400).json({ error: 'bad request' });
+  if (!spend.run(n, id, n).changes) return res.status(400).json({ error: 'no_hearts', state: state(id) });
   res.json(state(id));
 });
 
@@ -195,7 +206,7 @@ app.post('/api/board', auth, (req, res) => {
   const tab = ['kisses', 'hearts', 'stars', 'collect', 'likes', 'music', 'smile'].includes(req.body && req.body.tab) ? req.body.tab : 'kisses';
   const period = PERIOD_MS[req.body && req.body.period] !== undefined ? req.body.period : 'all';
   const limit = Math.min(50, Math.max(1, Number(req.body && req.body.limit) || 10));
-  const me = req.tg.id;
+  const me = req.tg.id, self = q.get.get(me) || { kisses: 0, hearts: 0, stars: 0, music: 0, smiles: 0 };
   let top, mine, rank;
   if (tab === 'likes') {
     // yoqtirish soni: o'yinchi muxlisi necha marta olingan (birinchi raqam, ya'ni 1, hisobga kirmaydi)
@@ -210,7 +221,7 @@ app.post('/api/board', auth, (req, res) => {
   } else if (tab === 'music' || tab === 'smile') {
     const col = tab === 'music' ? 'music' : 'smiles';
     top = db.prepare(`SELECT id, name, avatar img, ${col} v FROM users WHERE ${col} > 0 ORDER BY ${col} DESC, id LIMIT ?`).all(limit);
-    mine = q.get.get(me)[col];
+    mine = self[col];
     rank = db.prepare(`SELECT COUNT(*) + 1 c FROM users WHERE ${col} > ?`).get(mine).c;
   } else if (tab === 'kisses' && period !== 'all') {
     const since = Date.now() - PERIOD_MS[period];
@@ -221,7 +232,7 @@ app.post('/api/board', auth, (req, res) => {
   } else {
     const col = { kisses: 'kisses', hearts: 'hearts', stars: 'stars' }[tab];     // ro'yxatdan olinadi, SQL'ga tashqi qiymat tushmaydi
     top = db.prepare(`SELECT id, name, avatar img, ${col} v FROM users WHERE ${col} > 0 ORDER BY ${col} DESC, id LIMIT ?`).all(limit);
-    mine = q.get.get(me)[col];
+    mine = self[col];
     rank = db.prepare(`SELECT COUNT(*) + 1 c FROM users WHERE ${col} > ?`).get(mine).c;
   }
   res.json({ tab, period, top: top.map(r => ({ id: r.id, name: r.name, img: r.img, value: r.v, me: r.id === me })), me: { value: mine, rank } });
@@ -271,14 +282,48 @@ function targetOk(me, to) { return Number.isFinite(to) && to !== me && !!q.get.g
 app.post('/api/music', auth, (req, res) => {
   // Har qanday musiqa xaridi narxi qadar XARIDOR (sizning) musiqa raqamini oshiradi, kimga qo'yilishidan qat'i nazar
   const me = req.tg.id, price = Math.floor(Number(req.body && req.body.price));
-  if (!q.get.get(me) || !(price > 0 && price <= 100)) return res.status(400).json({ error: 'bad request' });
+  if (!q.get.get(me) || ![5, 9].includes(price)) return res.status(400).json({ error: 'bad request' });
   if (!spendFor(me, me, price, 'music')) return res.status(400).json({ error: 'no_hearts', state: state(me) });
   res.json({ ok: true, state: state(me) });
 });
+// Smayl: avval yurakka paket sotib olinadi, keyin har yuborishda smayl balansidan yechiladi
+const BUNDLES = { 450: 180, 75: 30, 25: 10, 10: 5, 3: 2 };     // smayl soni: narxi (❤️)
+const spendSmile = db.prepare('UPDATE users SET smile_wallet = smile_wallet - ? WHERE id = ? AND smile_wallet >= ?');
+app.post('/api/smile-buy', auth, (req, res) => {
+  const me = req.tg.id, n = Number(req.body && req.body.n), price = BUNDLES[n];
+  if (!q.get.get(me) || !price) return res.status(400).json({ error: 'bad request' });
+  const ok = db.prepare('UPDATE users SET hearts = hearts - ?, smile_wallet = smile_wallet + ? WHERE id = ? AND hearts >= ?').run(price, n, me, price).changes;
+  if (!ok) return res.status(400).json({ error: 'no_hearts', state: state(me) });
+  res.json({ ok: true, state: state(me) });
+});
+app.post('/api/smile-spend', auth, (req, res) => {
+  const me = req.tg.id, n = Number(req.body && req.body.n);
+  if (!q.get.get(me) || ![1, 2, 3].includes(n)) return res.status(400).json({ error: 'bad request' });
+  if (!spendSmile.run(n, me, n).changes) return res.status(400).json({ error: 'no_smiles', state: state(me) });
+  res.json({ ok: true, state: state(me) });
+});
+const sendSmile = db.transaction((me, to) => {
+  if (!spendSmile.run(1, me, 1).changes) return false;
+  db.prepare('UPDATE users SET smiles = smiles + 1 WHERE id = ?').run(to);
+  return true;
+});
 app.post('/api/smile', auth, (req, res) => {
-  const me = req.tg.id, to = Math.floor(Number(req.body && req.body.to)), n = Math.floor(Number(req.body && req.body.n));
-  if (!targetOk(me, to) || !(n > 0 && n <= 100)) return res.status(400).json({ error: 'bad request' });
-  if (!spendFor(me, to, n, 'smiles')) return res.status(400).json({ error: 'no_hearts', state: state(me) });
+  const me = req.tg.id, to = Math.floor(Number(req.body && req.body.to));
+  if (!q.get.get(me) || !targetOk(me, to)) return res.status(400).json({ error: 'bad request' });
+  if (!sendSmile(me, to)) return res.status(400).json({ error: 'no_smiles', state: state(me) });
+  res.json({ ok: true, state: state(me) });
+});
+// Lab sovg'asi: narxini server yechadi, qabul qiluvchiga o'pish yoziladi (⭐ va referalga kirmaydi)
+const LIP_GIFTS = { png_lipsheart: 8, png_kisspink: 2, png_kissglossy: 2 };
+const lipGift = db.transaction((me, to, price) => {
+  if (!spend.run(price, me, price).changes) return false;
+  q.kiss.run(to); q.kissEv.run(to, Date.now());
+  return true;
+});
+app.post('/api/gift-kiss', auth, (req, res) => {
+  const me = req.tg.id, to = Math.floor(Number(req.body && req.body.to)), price = LIP_GIFTS[req.body && req.body.gift];
+  if (!price || !q.get.get(me) || !targetOk(me, to)) return res.status(400).json({ error: 'bad request' });
+  if (!lipGift(me, to, price)) return res.status(400).json({ error: 'no_hearts', state: state(me) });
   res.json({ ok: true, state: state(me) });
 });
 const takeFan = db.transaction((ownerId, me) => {
@@ -317,7 +362,7 @@ app.post('/api/player', auth, (req, res) => {
   const collect = db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ?').get(id).v;
   const collectRank = db.prepare('SELECT COUNT(*) + 1 c FROM (SELECT SUM(value) v FROM fans WHERE holder_id IS NOT NULL GROUP BY holder_id) WHERE v > ?').get(collect).c;
   res.json({
-    id, kisses: u.kisses,
+    id, kisses: u.kisses, kissRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE kisses > ?').get(u.kisses).c,
     music: u.music || 0, musicRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE music > ?').get(u.music || 0).c,
     smiles: u.smiles || 0, smileRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE smiles > ?').get(u.smiles || 0).c,
     collect, collectRank,
@@ -325,11 +370,56 @@ app.post('/api/player', auth, (req, res) => {
   });
 });
 
+// ---------- Lider paneli ----------
+app.post('/api/report', auth, (req, res) => {
+  const me = req.tg.id, id = Math.floor(Number(req.body && req.body.id)), kind = req.body && req.body.kind;
+  if (!['photo', 'user'].includes(kind) || !targetOk(me, id)) return res.status(400).json({ error: 'bad request' });
+  db.prepare('INSERT OR IGNORE INTO reports (reporter_id, target_id, kind, ts) VALUES (?,?,?,?)').run(me, id, kind, Date.now());
+  res.json({ ok: true });
+});
+const nameOf = id => (q.get.get(id) || {}).name || 'ID ' + id;
+app.post('/api/admin', auth, (req, res) => {
+  const me = req.tg.id, role = roleOf(me), b = req.body || {};
+  if (role === 'user') return res.status(403).json({ error: 'forbidden' });
+  const id = Math.floor(Number(b.id));
+  const validId = Number.isSafeInteger(id) && id > 0;
+  const deny = (code, error) => res.status(code).json({ error });
+  const log = text => db.prepare('INSERT INTO admin_log (ts, by_id, text) VALUES (?,?,?)').run(Date.now(), me, text);
+  if (b.action === 'hearts') {
+    const u = validId && q.get.get(id), d = Math.trunc(Number(b.delta));
+    if (!u || !d || Math.abs(d) > 1000000) return deny(400, 'bad request');
+    q.setHearts.run(Math.max(0, u.hearts + d), id);
+    log(`${nameOf(id)}: ${d > 0 ? '+' : ''}${d} ❤️`);
+  } else if (b.action === 'ban' || b.action === 'unban') {
+    // Bosh liderni hech kim, liderlarni faqat Bosh lider bloklaydi
+    if (!validId || id === me || id === ADMIN_ID || (role !== 'super' && roleOf(id) !== 'user')) return deny(403, 'forbidden');
+    db.prepare(b.action === 'ban' ? 'INSERT OR IGNORE INTO bans (id) VALUES (?)' : 'DELETE FROM bans WHERE id = ?').run(id);
+    log(`${nameOf(id)}: ${b.action === 'ban' ? '🚫 bloklandi' : '✅ blokdan chiqarildi'}`);
+  } else if (b.action === 'addAdmin' || b.action === 'removeAdmin') {
+    if (role !== 'super' || !validId || id === ADMIN_ID) return deny(403, 'forbidden');
+    if (b.action === 'addAdmin') { db.prepare('INSERT OR IGNORE INTO admins (id) VALUES (?)').run(id); db.prepare('DELETE FROM bans WHERE id = ?').run(id); }
+    else db.prepare('DELETE FROM admins WHERE id = ?').run(id);
+    log(`${nameOf(id)}: ${b.action === 'addAdmin' ? 'lider qilindi' : 'liderlikdan olindi'}`);
+  } else if (b.action === 'closeReport') {
+    db.prepare('DELETE FROM reports WHERE rid = ?').run(Math.floor(Number(b.rid)) || 0);
+  } else if (b.action !== 'list') return deny(400, 'bad request');
+  res.json({
+    role: roleOf(me),
+    admins: db.prepare('SELECT id FROM admins').all().map(r => r.id),
+    bans: db.prepare('SELECT id FROM bans').all().map(r => ({ id: r.id, name: nameOf(r.id) })),
+    reports: db.prepare('SELECT * FROM reports ORDER BY ts DESC LIMIT 100').all().map(r => ({ rid: r.rid, id: r.target_id, name: nameOf(r.target_id), by: nameOf(r.reporter_id), kind: r.kind, t: r.ts })),
+    log: db.prepare('SELECT * FROM admin_log ORDER BY ts DESC LIMIT 60').all().map(r => ({ t: r.ts, by: nameOf(r.by_id), role: roleOf(r.by_id), text: r.text }))
+  });
+});
+
+app.get('/botlink', (_, res) => res.json({ link: BOT_USERNAME ? `https://t.me/${BOT_USERNAME}${APP_SHORT_NAME ? '/' + APP_SHORT_NAME : ''}` : '' }));
 app.get('/health', (_, res) => res.send('ok'));
 // O'yin fayli: public/index.html bo'lsa o'sha, bo'lmasa repozitoriy ildizidagi index.html beriladi
 const hasPublic = require('fs').existsSync(path.join(__dirname, 'public', 'index.html'));
 if (hasPublic) app.use(express.static(path.join(__dirname, 'public')));
 else app.get(['/', '/index.html'], (_, res) => res.sendFile(path.join(__dirname, 'index.html')));
+app.use((err, req, res, next) => { console.error(err); res.status(err.status || 500).json({ error: 'server_error' }); });
 const server = app.listen(PORT, () => console.log(`Server tayyor: http://localhost:${PORT}`));
-require('./tables')({ server, verifyInitData, DEV_MODE, db, q, ensureUser, awardKiss, state, DAY });
+const verifyActive = d => { const u = verifyInitData(d); return u && !isBanned(u.id) ? u : null; };
+require('./tables')({ server, verifyInitData: verifyActive, DEV_MODE, db, q, ensureUser, awardKiss, state, DAY });
 
