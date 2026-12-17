@@ -26,6 +26,12 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
     return { m, f: ms.length - m };
   };
 
+  // O'pich sovg'asi yuzga tushganda (server.js chaqiradi): 💋 soni stoldagi hammaga darhol yangilanadi
+  function refreshKisses(userId) {
+    const c = online.get(userId), t = c && tables.get(c.tableId), u = q.get.get(userId);
+    if (t && u) cast(t, { t: 'kisses', seat: c.seat, kisses: u.kisses || 0 });
+  }
+
   // ---------- Stol va o'rindiqlar ----------
   function createTable(id) {
     if (!id) { do { id = 100 + Math.floor(Math.random() * 900); } while (tables.has(id)); }
@@ -107,18 +113,18 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
     if (!t || t.phase !== 'choose' || !m) return;
     const v = msg.v === 'kiss' ? 'kiss' : msg.v === 'refuse' ? 'refuse' : null;
     if (!v) return;
-    if (m.step === 1 && c.seat === m.p1) {
-      m.c1 = v; m.b1 = boostOf(msg.boost); m.step = 2;
-      cast(t, { t: 'choice', seat: c.seat, v, step: 1 });
-    } else if (m.step === 2 && c.seat === m.p2) {
-      m.c2 = v; m.b2 = boostOf(msg.boost); m.step = 3;
-      cast(t, { t: 'choice', seat: c.seat, v, step: 2 });
-      finish(t, false);
-    }
+    // Tugmalar ikkalasiga bir vaqtda chiqadi: javoblar istalgan tartibda qabul qilinadi
+    if (c.seat === m.p1 && !m.c1) { m.c1 = v; m.b1 = boostOf(msg.boost); }
+    else if (c.seat === m.p2 && !m.c2) { m.c2 = v; m.b2 = boostOf(msg.boost); }
+    else return;
+    // Mijozlarga esa har doim tartib bilan yuboriladi: avval p1, keyin p2
+    if (m.step === 1 && m.c1) { m.step = 2; cast(t, { t: 'choice', seat: m.p1, v: m.c1, step: 1 }); }
+    if (m.step === 2 && m.c2) { m.step = 3; cast(t, { t: 'choice', seat: m.p2, v: m.c2, step: 2 }); finish(t, false); }
   }
   function timeoutChoose(t) {
     if (t.phase !== 'choose') return;
-    cast(t, { t: 'timeout' });
+    const m = t.match;   // kim nimani tanlashga ulgurgani (tanlamagan bo'lsa null)
+    cast(t, { t: 'timeout', c1: m.c1, c2: m.c2 });
     finish(t, true);
   }
   function finish(t, timedOut) {
@@ -250,4 +256,5 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
     ws.on('error', () => {});
   });
   setInterval(() => wss.clients.forEach(ws => { if (!ws.isAlive) return ws.terminate(); ws.isAlive = false; ws.ping(); }), 25000).unref();
+  return { refreshKisses };
 };
