@@ -65,8 +65,10 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
     castTable(t);
     // Stolda qo'shiq ketayotgan bo'lsa (6 daqiqagacha), yangi kirganga o'sha joyidan qo'yib beriladi
     const s = t.music;
-    if (s && Date.now() - s.at < 6 * 60 * 1000 && t.seats[s.by.seat] === s.by) {
-      send(c, Object.assign({}, s.m, { from: s.by.seat, to: s.m.to && t.seats[s.m.to] ? s.m.to : null, start: Math.floor((Date.now() - s.at) / 1000) }));
+    if (s && Date.now() - s.at < 6 * 60 * 1000) {
+      // Qo'ygan odam chiqib ketgan yoki qayta ulangan bo'lsa ham qo'shiq davom etadi
+      const seatOf = id => (members(t).find(x => x.id === id) || {}).seat || null;
+      send(c, Object.assign({}, s.m, { from: seatOf(s.by.id), by: s.by, to: seatOf(s.toId), start: Math.floor((Date.now() - s.at) / 1000) }));
     }
     if (members(t).length >= 2 && t.phase === 'idle') ensureTurn(t);
   }
@@ -198,7 +200,7 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
     c.lastMusic = now;
     const to = Number.isInteger(msg.to) && t.seats[msg.to] ? msg.to : null;
     const m = { t: 'music', from: c.seat, title, vid, to, one: !!msg.one };
-    t.music = { m, by: c, at: now };   // keyin kirganlar ham eshitishi uchun
+    t.music = { m, by: { id: c.id, name: c.name, img: c.img }, toId: to ? t.seats[to].id : null, at: now };   // keyin kirganlar ham eshitishi uchun
     cast(t, m, c);
   }
   const friendIds = id => {
