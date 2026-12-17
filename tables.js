@@ -27,12 +27,15 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
     return { m, f: ms.length - m };
   };
 
-  // O'pich sovg'asi yuzga tushganda (server.js chaqiradi): 💋 soni stoldagi hammaga darhol yangilanadi
+  // 💋 va ⭐ sonlarini stoldagi hammaga yuborish
+  const castStats = t => cast(t, { t: 'stats', seats: members(t).map(c => { const p = pub(c); return { seat: p.seat, stars: p.stars, kisses: p.kisses, total: p.total, hearts: p.hearts }; }) });
+
+  // O'pich sovg'asi yuzga tushganda (server.js chaqiradi): sonlar stoldagi hammaga darhol yangilanadi
   function refreshKisses(userId) {
     const c = online.get(userId), t = c && tables.get(c.tableId), u = q.get.get(userId);
     if (!c || !u) return;
     c.session.kisses++;
-    if (t) cast(t, { t: 'kisses', seat: c.seat, kisses: c.session.kisses, total: u.kisses || 0 });
+    if (t) castStats(t);
   }
 
   // ---------- Stol va o'rindiqlar ----------
@@ -116,6 +119,14 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
   }
   const boostOf = b => ({ kiss: !!(b && b.kiss), double: !!(b && b.double) });
   const gainOf = b => { let g = 1; if (b.kiss) g += 2; if (b.double) g *= 2; return Math.min(6, g); };
+  // "Kiss" bosilsa, sherik o'yinchiga darhol 1 💋 va 1 ⭐ yoziladi (sherik rad etsa ham)
+  function giveKiss(t, seat) {
+    const c = t.seats[seat];
+    if (!c) return;
+    q.kiss.run(c.id); q.kissEv.run(c.id, Date.now()); q.addStars.run(1, c.id);
+    c.session.kisses++;
+    castStats(t);
+  }
   function onChoice(c, msg) {
     const t = tables.get(c.tableId), m = t && t.match;
     if (!t || t.phase !== 'choose' || !m) return;
@@ -126,21 +137,22 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
     else if (c.seat === m.p2 && !m.c2) { m.c2 = v; m.b2 = boostOf(msg.boost); }
     else return;
     // Mijozlarga esa har doim tartib bilan yuboriladi: avval p1, keyin p2
-    if (m.step === 1 && m.c1) { m.step = 2; cast(t, { t: 'choice', seat: m.p1, v: m.c1, step: 1 }); }
-    if (m.step === 2 && m.c2) { m.step = 3; cast(t, { t: 'choice', seat: m.p2, v: m.c2, step: 2 }); finish(t, false); }
+    if (m.step === 1 && m.c1) { m.step = 2; cast(t, { t: 'choice', seat: m.p1, v: m.c1, step: 1 }); if (m.c1 === 'kiss') giveKiss(t, m.p2); }
+    if (m.step === 2 && m.c2) { m.step = 3; cast(t, { t: 'choice', seat: m.p2, v: m.c2, step: 2 }); if (m.c2 === 'kiss') giveKiss(t, m.p1); finish(t, false); }
   }
   function timeoutChoose(t) {
     if (t.phase !== 'choose') return;
     const m = t.match;   // kim nimani tanlashga ulgurgani (tanlamagan bo'lsa null)
     cast(t, { t: 'timeout', c1: m.c1, c2: m.c2 });
+    if (m.step === 1 && m.c2 === 'kiss') giveKiss(t, m.p1);   // p2 bosgan, p1 ulgurmagan: hali hisoblanmagan
     finish(t, true);
   }
   function finish(t, timedOut) {
     clearTimeout(t.timer);
     const m = t.match; t.phase = 'result'; t.deadline = 0;
     if (!timedOut && m.c1 === 'kiss' && m.c2 === 'kiss') {
-      for (const [seat, b] of [[m.p1, m.b1], [m.p2, m.b2]]) { const c = t.seats[seat]; if (c) { awardKiss(c.id, gainOf(b)); c.session.kisses++; } }
-      cast(t, { t: 'stats', seats: members(t).map(c => { const p = pub(c); return { seat: p.seat, stars: p.stars, kisses: p.kisses, total: p.total, hearts: p.hearts }; }) });
+      for (const [seat, b] of [[m.p1, m.b1], [m.p2, m.b2]]) { const c = t.seats[seat]; if (c) { awardKiss(c.id, gainOf(b)); } }
+      castStats(t);
     }
     const from = m.p1;
     t.timer = setTimeout(() => { t.turn = nextSeat(t, from); ensureTurn(t); }, RESULT_MS);
