@@ -13,7 +13,8 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
   const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
   const online = new Map();      // userId -> conn
   const tables = new Map();      // tableId -> table
-  const userGifts = new Map();   // userId -> { icon: soni }
+  const sessions = new Map();    // userId -> { gifts: { icon: soni }, kisses, sid } — o'yinga har yangi kirganda 0 dan boshlanadi
+  let nextSid = 1;
   const giftFeed = [];           // oxirgi tashlangan sovg'alar (lenta uchun)
 
   const send = (c, o) => { if (c.ws.readyState === 1) c.ws.send(JSON.stringify(o)); };
@@ -29,7 +30,9 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
   // O'pich sovg'asi yuzga tushganda (server.js chaqiradi): 💋 soni stoldagi hammaga darhol yangilanadi
   function refreshKisses(userId) {
     const c = online.get(userId), t = c && tables.get(c.tableId), u = q.get.get(userId);
-    if (t && u) cast(t, { t: 'kisses', seat: c.seat, kisses: u.kisses || 0 });
+    if (!c || !u) return;
+    c.session.kisses++;
+    if (t) cast(t, { t: 'kisses', seat: c.seat, kisses: c.session.kisses, total: u.kisses || 0 });
   }
 
   // ---------- Stol va o'rindiqlar ----------
@@ -45,7 +48,7 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
   }
   function pub(c) {
     const u = q.get.get(c.id) || {};
-    return { seat: c.seat, id: c.id, name: c.name, img: c.img, gender: c.gender, flag: c.flag, frame: c.frame, gifts: c.gifts, stars: u.stars || 0, kisses: u.kisses || 0, hearts: u.hearts || 0 };
+    return { seat: c.seat, id: c.id, name: c.name, img: c.img, gender: c.gender, flag: c.flag, frame: c.frame, gifts: c.session.gifts, sid: c.session.sid, stars: u.stars || 0, kisses: c.session.kisses, total: u.kisses || 0, hearts: u.hearts || 0 };
   }
   function tableMsg(t, c) {
     return { t: 'table', id: t.id, me: c.seat, seats: members(t).map(pub), turn: t.turn, phase: t.phase, ms: Math.max(0, t.deadline - Date.now()) };
@@ -57,6 +60,11 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
     c.seat = rand(free); c.tableId = t.id; t.seats[c.seat] = c;
     send(c, { t: 'chat_hist', msgs: t.chat });
     castTable(t);
+    // Stolda qo'shiq ketayotgan bo'lsa (6 daqiqagacha), yangi kirganga o'sha joyidan qo'yib beriladi
+    const s = t.music;
+    if (s && Date.now() - s.at < 6 * 60 * 1000 && t.seats[s.by.seat] === s.by) {
+      send(c, Object.assign({}, s.m, { from: s.by.seat, to: s.m.to && t.seats[s.m.to] ? s.m.to : null, start: Math.floor((Date.now() - s.at) / 1000) }));
+    }
     if (members(t).length >= 2 && t.phase === 'idle') ensureTurn(t);
   }
   function leave(c) {
@@ -131,8 +139,8 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
     clearTimeout(t.timer);
     const m = t.match; t.phase = 'result'; t.deadline = 0;
     if (!timedOut && m.c1 === 'kiss' && m.c2 === 'kiss') {
-      for (const [seat, b] of [[m.p1, m.b1], [m.p2, m.b2]]) { const c = t.seats[seat]; if (c) awardKiss(c.id, gainOf(b)); }
-      cast(t, { t: 'stats', seats: members(t).map(c => { const p = pub(c); return { seat: p.seat, stars: p.stars, kisses: p.kisses, hearts: p.hearts }; }) });
+      for (const [seat, b] of [[m.p1, m.b1], [m.p2, m.b2]]) { const c = t.seats[seat]; if (c) { awardKiss(c.id, gainOf(b)); c.session.kisses++; } }
+      cast(t, { t: 'stats', seats: members(t).map(c => { const p = pub(c); return { seat: p.seat, stars: p.stars, kisses: p.kisses, total: p.total, hearts: p.hearts }; }) });
     }
     const from = m.p1;
     t.timer = setTimeout(() => { t.turn = nextSeat(t, from); ensureTurn(t); }, RESULT_MS);
@@ -161,12 +169,25 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
     const to = [...new Set((Array.isArray(msg.to) ? msg.to : []).map(Number))].filter(s => s !== c.seat && t.seats[s]).slice(0, 11);
     if (!to.length) return;
     for (const s of to) {
-      const g = t.seats[s].gifts;
+      const g = t.seats[s].session.gifts;
       if (g[icon] || Object.keys(g).length < 40) g[icon] = (g[icon] || 0) + 1;
     }
     giftFeed.unshift({ table: t.id, ts: Date.now(), from: { id: c.id, name: c.name, img: c.img }, icon });
     giftFeed.length = Math.min(giftFeed.length, 40);
     cast(t, { t: 'gift', from: c.seat, to, k, icon }, c);
+  }
+  // Musiqa: stoldagi boshqa hamma o'yinchiga yuboriladi (yuborgan odamda o'zi ijro etiladi)
+  function onMusic(c, msg) {
+    const t = tables.get(c.tableId); if (!t) return;
+    const title = String(msg.title || '').trim().slice(0, 200);
+    const vid = /^[\w-]{11}$/.test(String(msg.vid || '')) ? String(msg.vid) : null;
+    const now = Date.now();
+    if (!title || now - (c.lastMusic || 0) < 3000) return;
+    c.lastMusic = now;
+    const to = Number.isInteger(msg.to) && t.seats[msg.to] ? msg.to : null;
+    const m = { t: 'music', from: c.seat, title, vid, to, one: !!msg.one };
+    t.music = { m, by: c, at: now };   // keyin kirganlar ham eshitishi uchun
+    cast(t, m, c);
   }
   const friendIds = id => {
     const ids = new Set(db.prepare('SELECT id FROM users WHERE referrer_id = ?').all(id).map(r => r.id));
@@ -231,12 +252,15 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
         ensureUser(user, msg.start_param);
         const old = online.get(user.id);
         if (old) { leave(old); old.ws.close(4000, 'replaced'); }
-        if (!userGifts.has(user.id)) userGifts.set(user.id, {});
+        // resume = ulanish uzilib qayta tiklandi (o'yin yopilmagan): hisob saqlanadi
+        if (!msg.resume || !sessions.has(user.id)) sessions.set(user.id, { gifts: {}, kisses: 0, sid: nextSid++ });
         const row = q.get.get(user.id);
         c = { ws, id: user.id, name: row.name || 'Player', img: row.avatar || '', gender: row.gender === 'F' || row.gender === 'M' ? row.gender : (msg.gender === 'F' ? 'F' : 'M'), flag: String(msg.flag || '🇺🇿').slice(0, 8), frame: Number.isInteger(msg.frame) ? msg.frame : null,
-              gifts: userGifts.get(user.id), tableId: null, seat: 0, recent: [], lastChat: 0 };
+              session: sessions.get(user.id), tableId: null, seat: 0, recent: [], lastChat: 0 };
         online.set(user.id, c);
-        join(c, pickOther(null) || createTable());
+        // Ulanish uzilib qayta ulangan bo'lsa (masalan, o'yin pastga tushirilganda), avvalgi stolga qaytariladi
+        const back = msg.resume && Number.isInteger(msg.table) ? tables.get(msg.table) : null;
+        join(c, back && members(back).length < SEATS ? back : (pickOther(null) || createTable()));
         return;
       }
       switch (msg.t) {
@@ -244,6 +268,7 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
         case 'choice': onChoice(c, msg); break;
         case 'chat': onChat(c, msg); break;
         case 'gift': onGift(c, msg); break;
+        case 'music': onMusic(c, msg); break;
         case 'ribbon': onRibbon(c); break;
         case 'switch': onSwitch(c, msg); break;
         case 'profile': onProfile(c, msg); break;
