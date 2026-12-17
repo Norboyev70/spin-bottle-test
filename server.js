@@ -146,7 +146,7 @@ const RATE_MAX = Number(env.RATE_MAX) || 120;
 const rateHits = new Map();
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   const now = Date.now(), ip = req.ip || 'x';
   let h = rateHits.get(ip);
   if (!h || now - h.t > 60000) { h = { t: now, n: 0 }; rateHits.set(ip, h); }
