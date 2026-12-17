@@ -350,11 +350,13 @@ const lipLand = db.transaction((me, pid) => {
   if (!row) return false;
   db.prepare('DELETE FROM lip_pending WHERE pid = ?').run(pid);
   q.kiss.run(row.to_id); q.kissEv.run(row.to_id, Date.now());
-  return true;
+  return row.to_id;
 });
 app.post('/api/gift-kiss-land', auth, (req, res) => {
   const me = req.tg.id, pid = Math.floor(Number(req.body && req.body.pid));
-  if (!(pid > 0) || !lipLand(me, pid)) return res.status(400).json({ error: 'bad request' });
+  const to = pid > 0 && lipLand(me, pid);
+  if (!to) return res.status(400).json({ error: 'bad request' });
+  tablesApi.refreshKisses(to);
   res.json({ ok: true, state: state(me) });
 });
 const takeFan = db.transaction((ownerId, me) => {
@@ -454,5 +456,5 @@ else app.get(['/', '/index.html'], (_, res) => res.sendFile(path.join(__dirname,
 app.use((err, req, res, next) => { console.error(err); res.status(err.status || 500).json({ error: 'server_error' }); });
 const server = app.listen(PORT, () => console.log(`Server tayyor: http://localhost:${PORT}`));
 const verifyActive = d => { const u = verifyInitData(d); return u && !isBanned(u.id) ? u : null; };
-require('./tables')({ server, verifyInitData: verifyActive, DEV_MODE, db, q, ensureUser, awardKiss, state, DAY });
+const tablesApi = require('./tables')({ server, verifyInitData: verifyActive, DEV_MODE, db, q, ensureUser, awardKiss, state, DAY });
 
