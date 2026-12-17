@@ -305,7 +305,13 @@ app.post('/api/smile-buy', auth, (req, res) => {
 app.post('/api/smile-spend', auth, (req, res) => {
   const me = req.tg.id, n = Number(req.body && req.body.n);
   if (!q.get.get(me) || ![1, 2, 3].includes(n)) return res.status(400).json({ error: 'bad request' });
-  if (!spendSmile.run(n, me, n).changes) return res.status(400).json({ error: 'no_smiles', state: state(me) });
+  // Stiker (o'z simayl) yuborilganda ham yuboruvchining smiles hisobi oshadi (profil va reytingga tushadi)
+  const spent = db.transaction(() => {
+    if (!spendSmile.run(n, me, n).changes) return false;
+    db.prepare('UPDATE users SET smiles = smiles + 1 WHERE id = ?').run(me);
+    return true;
+  })();
+  if (!spent) return res.status(400).json({ error: 'no_smiles', state: state(me) });
   res.json({ ok: true, state: state(me) });
 });
 const sendSmile = db.transaction((me, to) => {
