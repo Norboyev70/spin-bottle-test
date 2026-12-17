@@ -117,7 +117,7 @@ function state(id) {
     kissRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE kisses > ?').get(u.kisses || 0).c,
     smileRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE smiles > ?').get(u.smiles || 0).c,
     giftsTotal: giftsTotalOf(id),
-    collect: db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ?').get(id).v,
+    collect: db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ? AND owner_id <> holder_id').get(id).v,
     likes: (db.prepare('SELECT value - 1 v FROM fans WHERE owner_id = ? AND holder_id IS NOT NULL AND value > 1').get(id) || { v: 0 }).v
   };
 }
@@ -221,9 +221,9 @@ app.post('/api/board', auth, (req, res) => {
     mine = mr ? mr.v : 0;
     rank = db.prepare('SELECT COUNT(*) + 1 c FROM fans WHERE holder_id IS NOT NULL AND value - 1 > ?').get(mine).c;
   } else if (tab === 'collect') {
-    top = db.prepare('SELECT u.id, u.name, u.avatar img, c.v FROM (SELECT holder_id id, SUM(value) v FROM fans WHERE holder_id IS NOT NULL GROUP BY holder_id) c JOIN users u ON u.id = c.id WHERE c.v > 0 ORDER BY c.v DESC, u.id LIMIT ?').all(limit);
-    mine = db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ?').get(me).v;
-    rank = db.prepare('SELECT COUNT(*) + 1 c FROM (SELECT SUM(value) v FROM fans WHERE holder_id IS NOT NULL GROUP BY holder_id) WHERE v > ?').get(mine).c;
+    top = db.prepare('SELECT u.id, u.name, u.avatar img, c.v FROM (SELECT holder_id id, SUM(value) v FROM fans WHERE holder_id IS NOT NULL AND owner_id <> holder_id GROUP BY holder_id) c JOIN users u ON u.id = c.id WHERE c.v > 0 ORDER BY c.v DESC, u.id LIMIT ?').all(limit);
+    mine = db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ? AND owner_id <> holder_id').get(me).v;
+    rank = db.prepare('SELECT COUNT(*) + 1 c FROM (SELECT SUM(value) v FROM fans WHERE holder_id IS NOT NULL AND owner_id <> holder_id GROUP BY holder_id) WHERE v > ?').get(mine).c;
   } else if (tab === 'music' || tab === 'smile') {
     const col = tab === 'music' ? 'music' : 'smiles';
     top = db.prepare(`SELECT id, name, avatar img, ${col} v FROM users WHERE ${col} > 0 ORDER BY ${col} DESC, id LIMIT ?`).all(limit);
@@ -258,6 +258,7 @@ const fanQ = {
   ensure: db.prepare('INSERT OR IGNORE INTO fans (owner_id, holder_id, value) VALUES (?, NULL, 1)'),
   set: db.prepare('UPDATE fans SET holder_id = ?, value = ?, paid = ? WHERE owner_id = ?')
 };
+// 💞 (collect) yig'indisiga faqat BOSHQALARNING muxlislari kiradi: o'z muxlisini qaytarib olsa (owner_id = holder_id) 💞 ga qo'shilmaydi.
 // Olish mumkinmi: o'zida turgan muxlisni qayta olmaydi; o'zingizni (hech kim olmagan) birinchi marta ololmaysiz
 function canTake(f, ownerId, me) {
   if (f.holder_id === me) return false;
@@ -392,8 +393,8 @@ app.post('/api/player', auth, (req, res) => {
   const me = req.tg.id, id = Math.floor(Number(req.body && req.body.id));
   const u = q.get.get(id);
   if (!u) return res.status(404).json({ error: 'no target' });
-  const collect = db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ?').get(id).v;
-  const collectRank = db.prepare('SELECT COUNT(*) + 1 c FROM (SELECT SUM(value) v FROM fans WHERE holder_id IS NOT NULL GROUP BY holder_id) WHERE v > ?').get(collect).c;
+  const collect = db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ? AND owner_id <> holder_id').get(id).v;
+  const collectRank = db.prepare('SELECT COUNT(*) + 1 c FROM (SELECT SUM(value) v FROM fans WHERE holder_id IS NOT NULL AND owner_id <> holder_id GROUP BY holder_id) WHERE v > ?').get(collect).c;
   fanQ.ensure.run(id);
   const fv = fanQ.get.get(id).value;
   const likesRank = db.prepare('SELECT COUNT(*) + 1 c FROM fans WHERE holder_id IS NOT NULL AND value > ?').get(fv).c;   // "likes" reytingi bilan bir xil
