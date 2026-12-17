@@ -3368,14 +3368,13 @@
                 const p1Left = x(activeMatch.p1) < x(activeMatch.p2);
                 if (k1 || k2) showResultArrows(p1Left ? k1 : k2, p1Left ? k2 : k1);
             }
-            if (activeMatch.p1Choice === 'kiss' && type === 'kiss') {
-                stats.kisses++;
-                awardKissStars(activeMatch.p1);   // ligadagi ⭐ ball (❤️ ga tegmaydi)
-                awardKissStars(activeMatch.p2);
-                activeMatch.p1.kisses = (activeMatch.p1.kisses || 0) + 1;   // avatar burchagidagi 💋 soni
-                activeMatch.p2.kisses = (activeMatch.p2.kisses || 0) + 1;
+            const k1 = activeMatch.p1Choice === 'kiss', k2 = type === 'kiss';
+            if (k1 || k2) {   // har bir "O'pish" bosgan o'yinchi uchun alohida hisoblanadi
+                if (k1 && k2) stats.kisses++;   // o'pishgan juftliklar: faqat ikkalasi ham o'pish bosganda
+                if (k1) { awardKissStars(activeMatch.p1); activeMatch.p1.kisses = (activeMatch.p1.kisses || 0) + 1; }   // ⭐ ball (❤️ ga tegmaydi); 💋 soni
+                if (k2) { awardKissStars(activeMatch.p2); activeMatch.p2.kisses = (activeMatch.p2.kisses || 0) + 1; }
                 renderPlayers();
-                if (activeMatch.p1 === players[0] || activeMatch.p2 === players[0]) {
+                if ((k1 && activeMatch.p1 === players[0]) || (k2 && activeMatch.p2 === players[0])) {
                     myKisses++;
                     if (myKisses === LEAGUE_UNLOCK) showToast('🏆 Reyting ochildi! Boosterlardan foydalaning');
                 }
@@ -5914,7 +5913,7 @@
         setTimeout(() => {
             if (!fl.isConnected || fl.dataset.playing) return;
             const boom = fl.querySelector('.yf-boom'); if (boom) boom.remove();
-            fl.style.width = '240px';
+            
             const h = document.createElement('div');
             h.className = 'yf-hint';
             h.textContent = '▶ Eshitish uchun videoga bosing';
@@ -6727,7 +6726,8 @@
                 case 'choice': window.__mpApply = true; try { makeChoice(m.v, false); } finally { window.__mpApply = false; } break;
                 case 'timeout': {
                     stopChoiceTimer(); activeMatch.made = [m.c1, m.c2]; activeMatch.timedOut = true; window.__mpApply = true;
-                    try { while (activeMatch.turnStep === 1 || activeMatch.turnStep === 2) makeChoice('refuse', true); } finally { window.__mpApply = false; }
+                    let mi = 0;
+                    try { while (activeMatch.turnStep === 1 || activeMatch.turnStep === 2) makeChoice(activeMatch.made[mi++] || 'refuse', true); } finally { window.__mpApply = false; }
                     break;
                 }
                 case 'stats': {
