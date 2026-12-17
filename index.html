@@ -6640,7 +6640,7 @@
         function onMsg(m) {
             switch (m.t) {
                 case 'table': if (window.MP && tableId === m.id && busy()) { pending = m; mySeat = m.me; } else { pending = null; applyTable(m); } if (window.__splashReady) window.__splashReady(); break;
-                case 'chat_hist': chats.general = m.msgs.map(x => ({ name: cleanName(x.name), img: cleanImg(x.img), text: x.text })); if (currentTab === 'general') renderChat(); break;
+                case 'chat_hist': chats.general = m.msgs.map(x => ({ name: cleanName(x.name), img: cleanImg(x.img), text: x.text, music: x.music || null })); if (currentTab === 'general') renderChat(); break;
                 case 'chat': {
                     chats.general.push({ name: cleanName(m.m.name), img: cleanImg(m.m.img), text: m.m.text, music: m.m.music || null });
                     if (chats.general.length > 60) chats.general.shift();
