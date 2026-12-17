@@ -366,6 +366,10 @@
             opacity: 0.08;
         }
         .bottle-wrapper {
+            -webkit-tap-highlight-color: transparent;
+            -webkit-user-select: none;
+            user-select: none;
+            outline: none;
             position: absolute;
             top: 50%;
             left: 50%;
@@ -2183,6 +2187,13 @@
     const players = [
         { name: ((window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe && window.Telegram.WebApp.initDataUnsafe.user && window.Telegram.WebApp.initDataUnsafe.user.first_name) || 'Siz'), badge: 1, gender: "M", flag: "🇺🇿", img: "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#3b4252"/><circle cx="50" cy="38" r="18" fill="#fff"/><path d="M18 92c4-24 16-32 32-32s28 8 32 32z" fill="#fff"/></svg>') }
     ];
+    // TEST BOT: faqat brauzerda ?bot=1 bilan ochilganda qo'shiladi (Telegramda va serverli o'yinda chiqmaydi)
+    {
+        const qs = new URLSearchParams(location.search), tg = window.Telegram && window.Telegram.WebApp;
+        if (qs.get('bot') === '1' && !qs.get('dev') && !(tg && tg.initData)) {
+            players.push({ name: 'Test bot', badge: 2, gender: 'F', flag: '🤖', img: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#4a5163"/><text x="50" y="68" font-size="52" text-anchor="middle">🤖</text></svg>'), hearts: 100, stars: 0, kisses: 0, gifts: {}, giftsSent: 0, frame: null });
+        }
+    }
 
     // Bloklash (o'yinchi o'yinchini): bloklangan o'yinchining chatdagi yozuvi va avatar rasmi ko'rinmaydi
     let blocked = new Set();   // bloklangan o'yinchilar ID si (saqlash — pastda)
@@ -3045,7 +3056,7 @@
                 ...sl.any.map(ic => [ic, anyPlace(player, ic), true])
             ];
             const tableHasCrown = players.some(p => giftSlots(p).head.some(ic => ic === '👑' || ic === 'png_crown'));   // stolda sovg'a toj bo'lsa, avtomatik 👑 chiqmaydi
-            const crownIcons = headGifts.length ? headGifts : (!tableHasCrown && i === crownIdx && (player.stars || 0) > 0 ? ['👑'] : []);
+            const crownIcons = headGifts;   // toj faqat sovg'a qilinganda chiqadi (avtomatik qo'yilmaydi)
             const kissN = player.kisses || 0;
 
             const decoHtml = `
@@ -3269,7 +3280,8 @@
                 stopChoiceTimer();
                 if (window.MP) return;   // stolda vaqt tugashini server hal qiladi
                 // Vaqt tugadi: hali tanlamaganlar uchun jimgina "rad etish" (silkinish/💔/tovush effektisiz)
-                activeMatch.timedOut = true;   // vaqt tugadi: natija (xoch belgisi/yoy) chiqarilmaydi
+                activeMatch.made = [activeMatch.p1Choice, activeMatch.p2Choice];   // tanlamagan o'yinchiga yoy chiqmaydi
+                activeMatch.timedOut = true;
                 while (activeMatch.turnStep === 1 || activeMatch.turnStep === 2) makeChoice('refuse', true);
             } else paint();
         }, 1000);
@@ -3285,7 +3297,7 @@
     }
 
     // Ikkalasi tanlagach avatarlar orasida chiqadigan natija belgisi
-    function showResultArrows(kind1, kind2 = kind1) {
+    function showResultArrows(kind1, kind2) {
         const overlay = document.getElementById('effectOverlay');
         overlay.querySelectorAll('.result-arrows').forEach(el => el.remove());
         if (!stagePos) return;
@@ -3324,8 +3336,8 @@
         el.style.top = (cr.top - ov.top + my * ks) + 'px';
         el.style.width = (W * ks) + 'px'; el.style.height = (H * ks) + 'px';
         el.innerHTML = `<svg viewBox="-60 -80 ${W} ${H}" style="width:100%;height:100%;overflow:visible">
-            <g>${arrowOf(col1)}</g><g transform="rotate(180)">${arrowOf(col2)}</g>
-            <g transform="translate(0 -52) scale(.5)">${(kind1 === 'kiss' ? lipsOf : crossOf)(col1)}</g><g transform="translate(0 52) scale(.5)">${(kind2 === 'kiss' ? lipsOf : crossOf)(col2)}</g></svg>`;
+            ${kind1 ? `<g>${arrowOf(col1)}</g>` : ''}${kind2 ? `<g transform="rotate(180)">${arrowOf(col2)}</g>` : ''}
+            ${kind1 ? `<g transform="translate(0 -52) scale(.5)">${(kind1 === 'kiss' ? lipsOf : crossOf)(col1)}</g>` : ''}${kind2 ? `<g transform="translate(0 52) scale(.5)">${(kind2 === 'kiss' ? lipsOf : crossOf)(col2)}</g>` : ''}</svg>`;
         overlay.appendChild(el);
     }
 
@@ -3348,9 +3360,13 @@
             activeMatch.turnStep = 3; // qayta bosishdan himoya
 
             // Natija (❤️ hisobiga ball qo'shilmaydi)
-            if (!activeMatch.timedOut) {   // vaqt tugab avtomatik rad etilganda natija chiqmaydi
-            stats.rounds++;
-            showResultArrows(activeMatch.p1Choice, type);   // har bir yoy o'z tanlovi rangida
+            if (!activeMatch.timedOut) stats.rounds++;
+            {
+                // Faqat o'zi tanlagan o'yinchining yoyi chiqadi. Tepadagi yoy chapdagi o'yinchiniki, pastdagisi o'ngdagisiniki
+                const [k1, k2] = activeMatch.timedOut ? (activeMatch.made || []) : [activeMatch.p1Choice, type];
+                const x = p => ((stagePos || {})[players.indexOf(p)] || {}).x;
+                const p1Left = x(activeMatch.p1) < x(activeMatch.p2);
+                if (k1 || k2) showResultArrows(p1Left ? k1 : k2, p1Left ? k2 : k1);
             }
             if (activeMatch.p1Choice === 'kiss' && type === 'kiss') {
                 stats.kisses++;
@@ -6661,7 +6677,7 @@
                 case 'stage': { const a = bySeat(m.p1), b = bySeat(m.p2); if (a && b) { isSpinning = true; showCenterStage(a, b); } break; }
                 case 'choice': window.__mpApply = true; try { makeChoice(m.v, false); } finally { window.__mpApply = false; } break;
                 case 'timeout': {
-                    stopChoiceTimer(); activeMatch.timedOut = true; window.__mpApply = true;
+                    stopChoiceTimer(); activeMatch.made = [m.c1, m.c2]; activeMatch.timedOut = true; window.__mpApply = true;
                     try { while (activeMatch.turnStep === 1 || activeMatch.turnStep === 2) makeChoice('refuse', true); } finally { window.__mpApply = false; }
                     break;
                 }
@@ -6670,6 +6686,7 @@
                     renderPlayers(); updateHud();
                     break;
                 }
+                case 'kisses': { const p = bySeat(m.seat); if (!p) break; p.kisses = m.kisses; if (p === players[0]) myKisses = m.kisses; renderPlayers(); break; }
                 case 'abort': stopChoiceTimer(); resetRound(); flush(); renderPlayers(); break;
                 case 'gift': {
                     const si = idxOf(m.from), g = giftList[m.k];
