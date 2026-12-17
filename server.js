@@ -131,10 +131,9 @@ const rewardIfDue = db.transaction(invitee => {
   q.addRef.run(invitee, u.referrer_id, reward, Date.now());
   q.addHearts.run(reward, u.referrer_id);
 });
-// Ikki o'yinchi o'pishganda: o'pish + ⭐ ball yoziladi, referal mukofoti tekshiriladi
+// Ikki o'yinchi o'pishganda: booster ballari qo'shiladi, referal tekshiriladi (o'pish va 1 ⭐ allaqachon tables.js -> giveKiss da yozilgan)
 function awardKiss(id, gain) {
-  q.kiss.run(id); q.kissEv.run(id, Date.now());
-  q.addStars.run(Math.min(6, Math.max(1, gain | 0 || 1)), id);
+  q.addStars.run(Math.min(6, Math.max(1, gain | 0 || 1)) - 1, id);
   rewardIfDue(id);
 }
 
@@ -326,7 +325,7 @@ app.post('/api/smile', auth, (req, res) => {
   if (!sendSmile(me, to)) return res.status(400).json({ error: 'no_smiles', state: state(me) });
   res.json({ ok: true, state: state(me) });
 });
-// Lab sovg'asi: narxini server yechadi, qabul qiluvchiga o'pish yoziladi (⭐ va referalga kirmaydi)
+// Lab sovg'asi: narxini server yechadi, qabul qiluvchiga o'pish va 1 ⭐ yoziladi (referal mukofotini ishga tushirmaydi)
 const LIP_GIFTS = { png_lipsheart: 8, png_kisspink: 2, png_kissglossy: 2 };
 db.exec(`CREATE TABLE IF NOT EXISTS lip_pending (pid INTEGER PRIMARY KEY AUTOINCREMENT, from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, ts INTEGER NOT NULL);`);
 // To'lov darhol yechiladi va "kutilayotgan o'pich" yoziladi; o'pishning o'zi sovg'a yuzga tushganda hisoblanadi
@@ -350,7 +349,7 @@ const lipLand = db.transaction((me, pid) => {
   const row = db.prepare('SELECT to_id FROM lip_pending WHERE pid = ? AND from_id = ?').get(pid, me);
   if (!row) return false;
   db.prepare('DELETE FROM lip_pending WHERE pid = ?').run(pid);
-  q.kiss.run(row.to_id); q.kissEv.run(row.to_id, Date.now());
+  q.kiss.run(row.to_id); q.kissEv.run(row.to_id, Date.now()); q.addStars.run(1, row.to_id);
   return row.to_id;
 });
 app.post('/api/gift-kiss-land', auth, (req, res) => {
