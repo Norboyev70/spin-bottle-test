@@ -394,8 +394,11 @@ app.post('/api/player', auth, (req, res) => {
   if (!u) return res.status(404).json({ error: 'no target' });
   const collect = db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ?').get(id).v;
   const collectRank = db.prepare('SELECT COUNT(*) + 1 c FROM (SELECT SUM(value) v FROM fans WHERE holder_id IS NOT NULL GROUP BY holder_id) WHERE v > ?').get(collect).c;
+  fanQ.ensure.run(id);
+  const fv = fanQ.get.get(id).value;
+  const likesRank = db.prepare('SELECT COUNT(*) + 1 c FROM fans WHERE holder_id IS NOT NULL AND value > ?').get(fv).c;   // "likes" reytingi bilan bir xil
   res.json({
-    id, kisses: u.kisses,
+    id, kisses: u.kisses, likesRank,
     music: u.music || 0, musicRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE music > ?').get(u.music || 0).c,
     kissRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE kisses > ?').get(u.kisses || 0).c,
     smiles: u.smiles || 0, smileRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE smiles > ?').get(u.smiles || 0).c,
@@ -433,7 +436,7 @@ app.post('/api/admin', auth, (req, res) => {
     if (role !== 'super' || !validId || id === ADMIN_ID) return deny(403, 'forbidden');
     if (b.action === 'addAdmin') { db.prepare('INSERT OR IGNORE INTO admins (id) VALUES (?)').run(id); db.prepare('DELETE FROM bans WHERE id = ?').run(id); }
     else db.prepare('DELETE FROM admins WHERE id = ?').run(id);
-    log(`${nameOf(id)}: ${b.action === 'addAdmin' ? 'lider qilindi' : 'liderlikdan olindi'}`);
+    log(`${nameOf(id)}: ${b.action === 'addAdmin' ? 'admin qilindi' : 'adminlikdan olindi'}`);
   } else if (b.action === 'closeReport') {
     db.prepare('DELETE FROM reports WHERE rid = ?').run(Math.floor(Number(b.rid)) || 0);
   } else if (b.action !== 'list') return deny(400, 'bad request');
