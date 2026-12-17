@@ -135,6 +135,7 @@
         /* ===== Yuraklar sotib olish paneli ===== */
         .app-screen .toast { z-index: 200; }
         .heart-chip { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+        .top-action-bar .heart-chip { font-size: 14px; font-weight: 500; gap: 7px; position: relative; top: 2px; }
         .heart-chip:active { transform: scale(.94); }
         .hshop { position:absolute; inset:0; z-index:90; display:none; flex-direction:column; color:#222;
             background: radial-gradient(circle at 15% 8%, rgba(255,255,255,.35) 0 8%, transparent 9%), linear-gradient(180deg,#ff6fa5 0%,#ff9ec2 45%,#ffc4d8 100%); }
@@ -371,7 +372,7 @@
             user-select: none;
             outline: none;
             position: absolute;
-            top: 50%;
+            top: calc(50% - 10px);
             left: 50%;
             transform-origin: 50% 50%;
             transform: translate(-50%, -50%) rotate(0deg);
@@ -441,7 +442,8 @@
         }
         /* Avatar o'rami: bezaklar (toj, sovg'a, o'pishlar soni) burchaklarda, avatardan tashqariga chiqib turadi */
         .avatar-wrap { position: relative; width: 67px; height: 67px; margin: 0 auto; }
-        .player-node .avatar-wrap { scale: 1.15; }   /* avatar va ramka birga kattalashadi (67 → ~77 px), joylashuv o'zgarmaydi */
+        .player-node .avatar-wrap { scale: 1; }   /* ~67 px (asl ilova o'lchami): yon ustunlarda nik pastdagi avatar tagiga kirmaydi */
+        .player-node .player-info { margin-top: 1px; }
         .avatar-wrap .avatar-frame { margin: 0; }
         /* Ramka bor bo'lsa: rasm ramka ICHIGA kichrayadi, ramka avatar o'lchamidan chiqib ketmaydi (boshqalarni yopmaydi) */
         .avatar-wrap.has-frame .avatar-frame { width: 60px; height: 60px; margin: 3.5px; border: 0; border-radius: 6px; }
@@ -1860,8 +1862,10 @@
         <!-- Sovg'a rejimida shu qator oq "Sovg'a yuborish" qatoriga almashadi (asl ilovadagidek) -->
         <div class="gift-bar" id="giftBar"></div>
         <div class="heart-chip" onclick="openHeartShop()">
-            <svg width="26" height="24" viewBox="0 0 24 24" style="filter: drop-shadow(0 1px 2px rgba(0,0,0,0.6)); vertical-align: middle;">
-                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" fill="#ff8a1f" stroke="#ffffff" stroke-width="2"/>
+            <svg class="hc-heart" width="33" height="29" viewBox="0 0 90 79" style="filter: drop-shadow(0 1px 2px rgba(0,0,0,0.3)); vertical-align: middle;">
+                <path d="M45 74.5 L11 41 C6 36 3.5 32 3.5 26 C3.5 13 13.5 3.5 26 3.5 C34 3.5 41 7.5 45 13.5 C49 7.5 56 3.5 64 3.5 C76.5 3.5 86.5 13 86.5 26 C86.5 32 84 36 79 41 Z" fill="#ff6100" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+                <path d="M14 30 C11 18 18 11 26 11 C33 11 39 15 45 23 C51 15 57 11 64 11" fill="none" stroke="#ff9248" stroke-width="5" stroke-linecap="round" opacity=".8"/>
+                <path d="M46 66 L73 39 C77 35 79 31 79 27" fill="none" stroke="#e04f00" stroke-width="5" stroke-linecap="round" opacity=".8"/>
             </svg>
             <span id="heartCount" style="text-shadow: 0 1px 2px rgba(0,0,0,0.8);">0</span>
         </div>
@@ -2207,7 +2211,7 @@
     const radiusX = 148;
     const radiusY = 142;
     const centerOffsetX = 195;
-    const centerOffsetY = 205;   // stol maydonining o'rtasi (bottle-wrapper top: 50%)
+    const centerOffsetY = 195;   // o'rindiqlar aylanasining o'rtasi (bottle-wrapper top: 50% - 10px)
 
     let currentPlayerIndex = 0;
     let selectedTargetIndex = null;
@@ -2229,18 +2233,18 @@
     // qo'shni o'yinchilar orasida kamida ~66 px (yonma-yon) yoki ~90 px (ustma-ust) oraliq saqlanadi.
     const SEAT_SLOTS = {
         // (Skrinshot 900 px kenglikda o'lchandi: x×0.433, y×0.453 — avatar 67 px, qo'shnilar orasi ≈ 85 px)
-        1:  { x: 153, y: 65 },   // tepa (o'rtada chapda)
-        2:  { x: 239, y: 65 },   // tepa (o'rtada o'ngda)
-        3:  { x: 324, y: 85 },   // tepa o'ng burchak
-        4:  { x: 340, y: 171 },  // o'ng ustun
-        5:  { x: 340, y: 255 },
-        6:  { x: 324, y: 341 },  // pastki o'ng burchak
-        7:  { x: 238, y: 361 },
-        8:  { x: 153, y: 361 },
-        9:  { x: 68,  y: 341 },  // pastki chap burchak
-        10: { x: 52,  y: 255 },  // chap ustun
-        11: { x: 53,  y: 171 },
-        12: { x: 68,  y: 85 }    // tepa chap burchak
+        1:  { x: 152, y: 55 },   // tepa (o'rtada chapda)
+        2:  { x: 238, y: 55 },   // tepa (o'rtada o'ngda)
+        3:  { x: 323, y: 76 },   // tepa o'ng burchak
+        4:  { x: 338, y: 161 },  // o'ng ustun
+        5:  { x: 338, y: 245 },
+        6:  { x: 323, y: 330 },  // pastki o'ng burchak
+        7:  { x: 238, y: 350 },
+        8:  { x: 152, y: 350 },
+        9:  { x: 67,  y: 330 },  // pastki chap burchak
+        10: { x: 52,  y: 245 },  // chap ustun
+        11: { x: 52,  y: 161 },
+        12: { x: 67,  y: 76 }    // tepa chap burchak
     };
 
     // Tab bo'yicha alohida xabarlar
@@ -5865,7 +5869,9 @@
             window._ytFeedObs.observe(feed, { childList: true });
             feed.addEventListener('scroll', ytPlaceFloat);   // chat skroll bo'lganda ham suzuvchi oyna o'z joyida turadi
             window.addEventListener('resize', ytPlaceFloat);
+            if (window.ResizeObserver) new ResizeObserver(ytPlaceFloat).observe(feed);   // chat qayta ko'ringanda joyi qayta hisoblanadi
         }
+        if (!feed.getBoundingClientRect().height) return;   // smayl oynasi ochiq, chat yashirin: musiqa oynasi joyida qoladi
         const apTop = ap.getBoundingClientRect().top;
         const feedTop = feed.getBoundingClientRect().top - apTop;
         if (fl) fl.style.top = (feedTop + 8) + 'px';   // har doim chat tepasida, stol ustiga chiqmaydi
@@ -6512,7 +6518,7 @@
         (function () {
             const css = document.createElement('style');
             css.textContent = '#onb{position:fixed;inset:0;z-index:99990;background:rgba(40,70,30,.72);display:none;align-items:center;justify-content:center;padding:20px;font-family:inherit}#onb.open{display:flex}'
-                + '#onb .oc{width:min(88vw,380px);background:#fff;border-radius:26px;padding:34px 24px 24px;box-shadow:0 10px 40px rgba(0,0,0,.35);position:relative;overflow:hidden;text-align:center}'
+                + '#onb .oc{zoom:.82;width:min(88vw,380px);background:#fff;border-radius:26px;padding:34px 24px 24px;box-shadow:0 10px 40px rgba(0,0,0,.35);position:relative;overflow:hidden;text-align:center}'
                 + '#onb .oc:before{content:"";position:absolute;left:0;right:0;top:0;height:74px;background:radial-gradient(ellipse at 15% 0,#cfe3f7 0,transparent 60%),radial-gradient(ellipse at 90% 0,#d9e9f8 0,transparent 55%);opacity:.9}'
                 + '#onb h3{position:relative;margin:0 0 14px;font-size:17px;font-weight:500;color:#b9b9b9}#onb p{position:relative;margin:0 0 22px;font-size:17px;line-height:1.35;color:#222}'
                 + '#onb .row{position:relative;display:flex;align-items:center;justify-content:space-between;margin:0 6px 16px;font-size:18px;font-weight:600;color:#111}'
