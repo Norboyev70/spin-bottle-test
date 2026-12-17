@@ -3368,13 +3368,14 @@
                 const p1Left = x(activeMatch.p1) < x(activeMatch.p2);
                 if (k1 || k2) showResultArrows(p1Left ? k1 : k2, p1Left ? k2 : k1);
             }
-            const k1 = activeMatch.p1Choice === 'kiss', k2 = type === 'kiss';
-            if (k1 || k2) {   // har bir "O'pish" bosgan o'yinchi uchun alohida hisoblanadi
-                if (k1 && k2) stats.kisses++;   // o'pishgan juftliklar: faqat ikkalasi ham o'pish bosganda
-                if (k1) { awardKissStars(activeMatch.p1); activeMatch.p1.kisses = (activeMatch.p1.kisses || 0) + 1; }   // ⭐ ball (❤️ ga tegmaydi); 💋 soni
-                if (k2) { awardKissStars(activeMatch.p2); activeMatch.p2.kisses = (activeMatch.p2.kisses || 0) + 1; }
+            if (activeMatch.p1Choice === 'kiss' && type === 'kiss') {
+                stats.kisses++;
+                awardKissStars(activeMatch.p1);   // ligadagi ⭐ ball (❤️ ga tegmaydi)
+                awardKissStars(activeMatch.p2);
+                activeMatch.p1.kisses = (activeMatch.p1.kisses || 0) + 1;   // avatar burchagidagi 💋 soni
+                activeMatch.p2.kisses = (activeMatch.p2.kisses || 0) + 1;
                 renderPlayers();
-                if ((k1 && activeMatch.p1 === players[0]) || (k2 && activeMatch.p2 === players[0])) {
+                if (activeMatch.p1 === players[0] || activeMatch.p2 === players[0]) {
                     myKisses++;
                     if (myKisses === LEAGUE_UNLOCK) showToast('🏆 Reyting ochildi! Boosterlardan foydalaning');
                 }
@@ -5913,7 +5914,7 @@
         setTimeout(() => {
             if (!fl.isConnected || fl.dataset.playing) return;
             const boom = fl.querySelector('.yf-boom'); if (boom) boom.remove();
-            
+            fl.style.width = '240px';
             const h = document.createElement('div');
             h.className = 'yf-hint';
             h.textContent = '▶ Eshitish uchun videoga bosing';
@@ -6395,11 +6396,13 @@
             }
             admirers[i] = ad;
         };
+        const fanVer = {}, admireBusy = new Set();   // o'yinchi ID bo'yicha
         window.__refreshProfile = async (i) => {
             const id = i === 0 ? myTgId : (players[i] && players[i].id != null ? Number(players[i].id) : null);
             if (!id) return;
+            const ver = fanVer[id] || 0;
             const r = await call('player', { id });
-            if (!r) return;
+            if (!r || ver !== (fanVer[id] || 0)) return;   // orada yoqtirish bosilgan bo'lsa, eski javob tashlab yuboriladi
             profileKisses[i] = r.kisses; profileMusic[i] = r.music; profileRank[i] = r.musicRank;
             profileSmiles[i] = r.smiles; profileCollect[i] = r.collect; profileCollectRank[i] = r.collectRank;
             profileKissRank[i] = r.kissRank; profileSmileRank[i] = r.smileRank; profileGifts[i] = r.giftsTotal || 0; profileLikesRank[i] = r.likesRank || 0;
@@ -6413,13 +6416,28 @@
         };
         window.__admireServer = async (i) => {
             const id = i === 0 ? myTgId : (players[i] && players[i].id != null ? Number(players[i].id) : null);
-            if (!id) return;
+            if (!id || admireBusy.has(id)) return;
+            admireBusy.add(id);
+            fanVer[id] = (fanVer[id] || 0) + 1;
+            const same = () => i === 0 || (players[i] && Number(players[i].id) === id);
+            const redraw = () => { if (same() && window.__profIdx === i && document.querySelector('.profile-overlay.open')) openProfile(i, null, true); };
+            const prev = admirers[i];
+            // Server javobini kutmasdan darhol "olindi" ko'rsatiladi; rad etilsa, orqaga qaytariladi
+            if (players[0].hearts >= prev.value) {
+                admirers[i] = { holder: 0, value: prev.value + 1, stolen: false, taken: true };
+                redraw();
+            }
             let rr = null, r = null;
             try { rr = await fetch('/api/admire', { method: 'POST', headers: headers(), body: JSON.stringify({ id }) }); r = await rr.json(); } catch (e) { r = null; }
-            if (!r) { showToast("Yoqtirishda xato, qayta urinib ko'ring"); return; }
+            fanVer[id]++;
+            admireBusy.delete(id);
+            if (same()) admirers[i] = prev;
+            if (!r) { redraw(); showToast("Yoqtirishda xato, qayta urinib ko'ring"); return; }
             if (r.state) apply(r.state);
-            if (!rr.ok) showToast(r.error === 'no_hearts' ? "❤️ yetarli emas" : "Bu muxlisni olib bo'lmaydi");
+            if (!rr.ok) showToast(r.error === 'no_hearts' ? "❤️ yetarli emas" : r.error === 'rate_limited' ? "Biroz kutib, qayta urinib ko'ring" : "Bu muxlisni olib bo'lmaydi");
+            if (!same()) return;
             if (r.fan) applyFan(i, r.fan);
+            redraw();
             await window.__refreshProfile(i);
         };
         // Profil parametrlari (jins, yosh) o'zgarganda serverda ham saqlanadi
@@ -6726,8 +6744,7 @@
                 case 'choice': window.__mpApply = true; try { makeChoice(m.v, false); } finally { window.__mpApply = false; } break;
                 case 'timeout': {
                     stopChoiceTimer(); activeMatch.made = [m.c1, m.c2]; activeMatch.timedOut = true; window.__mpApply = true;
-                    let mi = 0;
-                    try { while (activeMatch.turnStep === 1 || activeMatch.turnStep === 2) makeChoice(activeMatch.made[mi++] || 'refuse', true); } finally { window.__mpApply = false; }
+                    try { while (activeMatch.turnStep === 1 || activeMatch.turnStep === 2) makeChoice('refuse', true); } finally { window.__mpApply = false; }
                     break;
                 }
                 case 'stats': {
