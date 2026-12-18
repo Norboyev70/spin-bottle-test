@@ -2,7 +2,7 @@
 <html lang="uz">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Spinuz the Bottle</title>
     <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet">
     <style>
@@ -15,6 +15,7 @@
             -webkit-user-select: none;
         }
         /* Input ichida yozish ishlashi uchun (ayniqsa iOS Safari) */
+        html, body { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
         input {
             user-select: text;
             -webkit-user-select: text;
@@ -1115,24 +1116,28 @@
             background: rgba(0, 0, 0, 0.55);
             z-index: 60;
             display: none;
-            align-items: center;
+            align-items: flex-start;
             justify-content: center;
+            padding-top: 15px;
+            overflow-y: auto;
         }
         .profile-overlay.open { display: flex; }
+        .profile-extra { padding: 0 15px; }
         .profile-card {
             position: relative;
             width: 80%;
-            margin-top: 4.5%;
+            flex-shrink: 0;
+            margin-bottom: 15px;
             background: #fff;
             border-radius: 22px;
             box-shadow: 0 15px 40px rgba(0,0,0,0.6);
         }
         .profile-close {
             position: absolute;
-            top: -12px;
+            top: -10px;
             right: -10px;
-            width: 30px;
-            height: 30px;
+            width: 32px;
+            height: 32px;
             border-radius: 50%;
             background: #fff;
             color: #7cc232;
@@ -1159,7 +1164,7 @@
         .profile-name {
             position: absolute;
             left: 0; right: 0; bottom: 0;
-            padding: 30px 10px 10px;
+            padding: 30px 10px 2px;
             text-align: center;
             color: #fff;
             font-size: 17px;
@@ -1178,7 +1183,7 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 0 16px;
+            padding: 0 15px 5px;
         }
         .stat-line {
             display: flex;
@@ -1186,8 +1191,8 @@
             gap: 10px;
             font-size: 16px;
             font-weight: 600;
-            line-height: 22px;
-            margin: 3px 0;
+            line-height: 24px;
+            margin: 3.5px 0;
         }
         .stat-line small { font-size: 11px; font-weight: 400; color: #999; }
         .stat-kiss { color: #d8411f; }
@@ -1195,7 +1200,7 @@
         .kiss-ic svg { width:100%; height:100%; display:block; }
         .stat-music { color: #ff2d95; }
         .stat-smile { color: #f08a00; }
-        .profile-trophy { font-size: 55px; line-height: 1; }
+        .profile-trophy { font-size: 60px; line-height: 1; }
         .steal-note { position:absolute; top:56px; left:10px; right:10px; z-index:9999; display:flex; gap:10px; align-items:center; background:rgba(20,28,40,.96); color:#fff; border-radius:14px; padding:10px 12px; font-size:12.5px; line-height:1.35; box-shadow:0 6px 20px rgba(0,0,0,.5); cursor:pointer; }
     .steal-note img { width:42px; height:42px; border-radius:10px; object-fit:cover; flex:none; }
     .steal-note b { color:#ff7ab8; }
@@ -1208,8 +1213,8 @@
     .profile-toggle {
             display: flex;
             align-items: center;
-            gap: 10px;
-            padding: 0 16px;
+            gap: 0;
+            padding: 0 15px;
         }
         .profile-toggle::before, .profile-toggle::after {
             content: "";
@@ -1218,8 +1223,8 @@
             background: #e0e0e0;
         }
         .profile-toggle span {
-            width: 33px;
-            height: 14px;
+            width: 34px;
+            height: 15px;
             border-radius: 5px;
             background: #ececec;
             color: #888;
@@ -1235,22 +1240,22 @@
         .profile-admirer {
             display: flex;
             gap: 12px;
-            margin: 0 14px;
-            padding: 6px 0 8px;
+            margin: 0 15px;
+            padding: 11px 0 10px;
             align-items: center;
             border-bottom: 1px solid #e6e6e6;
         }
-        .profile-admirer img { width: 60px; height: 60px; border-radius: 12px; object-fit: cover; }
-        .admirer-title { font-size: 17px; color: #555; }
+        .profile-admirer img { width: 65px; height: 65px; border-radius: 12px; object-fit: cover; }
+        .admirer-title { font-size: 18px; color: #555; }
         .admirer-title b { color: #e870a8; font-weight: 600; }
-        .admirer-hearts { display: flex; align-items: center; gap: 8px; font-size: 19px; margin: 1px 0 4px; color: #222; }
-        .admirer-hearts > span { font-size: 22px; line-height: 1; }
-        .admirer-hearts small { font-size: 13px; color: #999; font-weight: 400; margin-left: 2px; }
+        .admirer-hearts { display: flex; align-items: center; gap: 8px; font-size: 21px; margin: 1px 0 4px; color: #222; }
+        .admirer-hearts > span { font-size: 24px; line-height: 1; }
+        .admirer-hearts small { font-size: 14px; color: #999; font-weight: 400; margin-left: 2px; }
         .leave-btn {
             background: #8dc63f;
             color: #fff;
             border: none;
-            width: 75px; height: 23px; padding: 0;
+            width: 81px; height: 24px; padding: 0;
             font-size: 14px;
             border-radius: 3px;
             cursor: pointer;
@@ -1258,19 +1263,19 @@
         .profile-actions {
             display: flex;
             justify-content: space-between;
-            padding: 10px 14px 19px;
+            padding: 11px 15px 21px;
         }
         .action-item {
             display: flex;
             flex-direction: column;
             align-items: center;
             gap: 3px;
-            width: 56px;
+            width: 46px;
         }
         .action-item small { display: none; }
         .action-circle {
-            width: 43px;
-            height: 43px;
+            width: 46px;
+            height: 46px;
             border-radius: 50%;
             display: flex;
             align-items: center;
@@ -1280,7 +1285,7 @@
             box-shadow: 0 3px 8px rgba(0,0,0,0.25);
             transition: transform 0.1s;
         }
-        .action-circle svg { width: 24px; height: 24px; }
+        .action-circle svg { width: 26px; height: 26px; }
         .action-circle:active { transform: scale(0.92); }
         .action-circle.on { outline: 3px solid rgba(0,0,0,0.18); }
 
@@ -1288,7 +1293,7 @@
         .profile-sub {
             position: absolute;
             left: 0; right: 0;
-            bottom: 96px;
+            bottom: 78px;
             background: #fff;
             border-top: 1px solid #e6e6e6;
             box-shadow: 0 -8px 18px rgba(0,0,0,0.18);
@@ -4931,9 +4936,16 @@
         const rk = (r, v) => r > 0 && v > 0 ? `<small>${fmt(r)} o'rin</small>` : '';   // o'rin 0 bo'lsa hech narsa chiqmaydi
         return `<div class="stat-line stat-kiss"><span>💋</span>${fmt(profileKisses[i])} ${rk(profileKissRank[i], profileKisses[i])}</div>
                     <div class="stat-line stat-music"><span>🎵</span>${fmt(profileMusic[i])} ${rk(profileRank[i], profileMusic[i])}</div>
-                    <div class="stat-line" style="color:#d9541e"><span>❤️</span>${fmt((admirers[i] && admirers[i].value) || 1)} ${rk(profileLikesRank[i], ((admirers[i] && admirers[i].value) || 1) - 1)}</div>
-                    <div class="stat-line stat-admire" style="color:#d9541e"><span>💞</span>${fmt(window.API_ON ? (profileCollect[i] || 0) : collectOf(i))} ${rk(window.API_ON ? (profileCollectRank[i] || 0) : collectRank(i), window.API_ON ? (profileCollect[i] || 0) : collectOf(i))}</div>
                     <div class="stat-line stat-smile"><span>😊</span>${fmt(smilesOf(i))} ${rk(profileSmileRank[i], smilesOf(i))}</div>`;
+    };
+    // ⌄ bosilganda yopiladigan qism: ❤️ va 💞 qatorlari (muxlis bloki doim ochiq)
+    const statsExtraHtml = i => {
+        const fmt = n => (n || 0).toLocaleString('en-US').replace(/,/g, ' ');
+        const rk = (r, v) => r > 0 && v > 0 ? `<small>${fmt(r)} o'rin</small>` : '';
+        const col = window.API_ON ? (profileCollect[i] || 0) : collectOf(i);
+        const hv = (admirers[i] && admirers[i].value) || 1;
+        return `<div class="stat-line" style="color:#d9541e"><span>❤️</span>${fmt(hv)} ${rk(profileLikesRank[i], hv - 1)}</div>
+                    <div class="stat-line stat-admire" style="color:#d9541e"><span>💞</span>${fmt(col)} ${rk(window.API_ON ? (profileCollectRank[i] || 0) : collectRank(i), col)}</div>`;
     };
     function openProfile(i, from, quiet) {
         window.__profIdx = i;
@@ -4946,7 +4958,7 @@
         document.getElementById('tableSettingsModal').classList.remove('open');
 
         const p = players[i];
-        if (!quiet) admirerOpen = false;
+        if (!quiet) admirerOpen = true;
         if (!quiet && window.__refreshProfile) window.__refreshProfile(i);   // serverdan yangi raqamlar
         const ad = admirers[i];
         const admirer = players[ad.holder] || (ad.holder === -2 ? ad.ext : null);
@@ -4957,7 +4969,7 @@
         const fmt = n => n.toLocaleString('en-US').replace(/,/g, ' ');
 
         document.getElementById('profileCard').innerHTML = `
-            <div class="profile-close" onclick="profileBack()">✕</div>
+            <div class="profile-close" onclick="profileBack()"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M2.5 2.5l11 11M13.5 2.5l-11 11" stroke="#7cc232" stroke-width="3" stroke-linecap="round" fill="none"/></svg></div>
             <div class="profile-photo">
                 <div class="profile-top" id="profTop" style="display:${isTopIdx(i) ? 'block' : 'none'}">TOP</div>
                 <img src="${bigImg}" alt="${p.name}" onerror="imgError(this, '${p.name}')">
@@ -4976,7 +4988,8 @@
                 <div id="profStatLines">${statsHtml(i)}</div>
                 <div class="profile-trophy">🏆</div>
             </div>
-            <div class="profile-toggle ${admirerOpen ? 'collapsed' : ''}" id="profileToggle"><span onclick="toggleAdmirer()">⌄</span></div>
+            <div class="profile-toggle ${admirerOpen ? '' : 'collapsed'}" id="profileToggle"><span onclick="toggleAdmirer()"><svg viewBox="0 0 22 8" width="22" height="8"><path d="M2 1.5L11 6.5L20 1.5" stroke="#9a9a9a" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span></div>
+<div class="profile-extra" id="profStatExtra" style="display:${admirerOpen ? '' : 'none'}">${statsExtraHtml(i)}</div>
             <div class="held-list" id="heldList" style="display:${admirerOpen && held.length ? 'block' : 'none'}">${held.map(o => `<div class="held-row" onclick="openProfile(${o.y}, ${i})"><img src="${players[o.y].img}" alt="" onerror="imgError(this, '${players[o.y].name}')"><b>${players[o.y].name}</b><span>❤️ ${o.a.value}</span></div>`).join('')}</div>
             ${(() => {
                 const taken = ad.taken, dis = (taken && ad.holder === 0) || (i === 0 && !taken) || (taken && i === 0 && ad.holder === 0);
@@ -4984,7 +4997,7 @@
                 const nm = shown ? admirer.name : (taken ? "" : "Muxlis yo'q");
                 const im = shown ? (admirer.img || fallbackAvatar(admirer.name)) : ADMIRER_NONE;
                 const link = shown && players[ad.holder] ? `onclick="openProfile(${ad.holder}, ${i})"` : '';
-                return `<div class="profile-admirer" id="admirerBlock" style="${admirerOpen ? '' : 'display:none'}">
+                return `<div class="profile-admirer" id="admirerBlock">
                 <img class="admirer-link" src="${im}" alt="" ${link} onerror="imgError(this, '${shown ? admirer.name : ''}')">
                 <div>
                     <div class="admirer-title ${link ? 'admirer-link' : ''}" ${link}>${shown ? `<b>${admirer.name}</b>` : nm}</div>
@@ -5036,7 +5049,7 @@
 
     // ===== Profil pastidagi tugmalar: Tepki / Muzka / Yutuqlar =====
     let openSubName = null;
-    let admirerOpen = false;   // ⌄ bosilganda pastdan muxlis bloki (Yoqtirish) ochiladi
+    let admirerOpen = true;    // muxlis bloki (Yoqtirish) odatda ochiq; ⌄ bosilsa yopiladi
 
     const reactionList = ['😘', '😍', '😂', '😢', '😡', '👍', '🤝', '💐'];
     const badgeList = [
@@ -5154,14 +5167,14 @@
 
 
     function toggleAdmirer() {
-        // ⌄: pastdan muxlis bloki (Yoqtirish tugmasi va yurak soni) to'liq ochiladi / yopiladi
-        const blk = document.getElementById('admirerBlock'), list = document.getElementById('heldList');
+        // ⌄: ❤️ va 💞 qatorlari yopiladi / ochiladi; muxlis bloki (Yoqtirish) doim ochiq
+        const list = document.getElementById('heldList');
         const toggle = document.getElementById('profileToggle');
-        if (!blk) return;
+        if (!toggle) return;
         admirerOpen = !admirerOpen;
-        blk.style.display = admirerOpen ? '' : 'none';
         if (list) list.style.display = admirerOpen && list.children.length ? 'block' : 'none';
-        toggle.classList.toggle('collapsed', admirerOpen);
+        const ex = document.getElementById('profStatExtra'); if (ex) ex.style.display = admirerOpen ? '' : 'none';
+        toggle.classList.toggle('collapsed', !admirerOpen);
     }
 
     // ✉️ tugmasi — shu o'yinchi bilan shaxsiy chat ochadi
@@ -6382,6 +6395,8 @@
         const tg = window.Telegram && window.Telegram.WebApp;
         if (!tg) return false;
         try { tg.ready(); tg.expand(); } catch (e) { }
+        ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+        document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
         const u = tg.initDataUnsafe && tg.initDataUnsafe.user;
         if (!u || !u.id) return false;
         const me = players[0];
@@ -6466,6 +6481,7 @@
             if (JSON.stringify(admirers[i]) !== before) { openProfile(i, null, true); return; }   // muxlis o'zgarsa karta yangilanadi
             const box = document.getElementById('profStatLines');
             if (box) box.innerHTML = statsHtml(i);
+            const ex = document.getElementById('profStatExtra'); if (ex) ex.innerHTML = statsExtraHtml(i);
         };
         window.__admireServer = async (i) => {
             const id = i === 0 ? myTgId : (players[i] && players[i].id != null ? Number(players[i].id) : null);
@@ -6525,7 +6541,7 @@
             if (typeof st.smileWallet === 'number') { window.__smileWallet = st.smileWallet; updateSmileChip(); }
             if (st.dailyReadyAt) hsBonusEnd = st.dailyReadyAt;
             // Profil ochiq bo'lsa, o'z raqamlari (💋, 🎵, 😊 va o'rinlar) darhol yangilanadi
-            { const pbox = document.getElementById('profStatLines'); if (pbox && window.__profIdx === 0 && document.querySelector('.profile-overlay.open')) pbox.innerHTML = statsHtml(0); }
+            { const pbox = document.getElementById('profStatLines'); if (pbox && window.__profIdx === 0 && document.querySelector('.profile-overlay.open')) { pbox.innerHTML = statsHtml(0); const pex = document.getElementById('profStatExtra'); if (pex) pex.innerHTML = statsExtraHtml(0); } }
             if (st.gender) {
                 const ch = players[0].gender !== st.gender;
                 players[0].gender = st.gender; players[0].age = st.age;
