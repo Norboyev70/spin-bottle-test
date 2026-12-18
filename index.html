@@ -5035,6 +5035,7 @@
         const rk = (r, v) => r > 0 && v > 0 ? `<small>${fmt(r)} o'rin</small>` : '';   // o'rin 0 bo'lsa hech narsa chiqmaydi
         return `<div class="stat-line stat-kiss"><span>💋</span>${fmt(profileKisses[i])} ${rk(profileKissRank[i], profileKisses[i])}</div>
                     <div class="stat-line stat-music"><span>🎵</span>${fmt(profileMusic[i])} ${rk(profileRank[i], profileMusic[i])}</div>
+                    <div id="profStatExtra" style="display:${admirerOpen ? '' : 'none'}">${statsExtraHtml(i)}</div>
                     <div class="stat-line stat-smile"><span>😊</span>${fmt(smilesOf(i))} ${rk(profileSmileRank[i], smilesOf(i))}</div>`;
     };
     // ⌄ bosilganda yopiladigan qism: ❤️ va 💞 qatorlari (muxlis bloki doim ochiq)
@@ -5088,7 +5089,6 @@
                 <div class="profile-trophy">🏆</div>
             </div>
             <div class="profile-toggle ${admirerOpen ? '' : 'collapsed'}" id="profileToggle"><span onclick="toggleAdmirer()"><svg viewBox="0 0 22 8" width="22" height="8"><path d="M2 1.5L11 6.5L20 1.5" stroke="#9a9a9a" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span></div>
-<div class="profile-extra" id="profStatExtra" style="display:${admirerOpen ? '' : 'none'}">${statsExtraHtml(i)}</div>
             <div class="held-list" id="heldList" style="display:${admirerOpen && held.length ? 'block' : 'none'}">${held.map(o => `<div class="held-row" onclick="openProfile(${o.y}, ${i})"><img src="${players[o.y].img}" alt="" onerror="imgError(this, '${players[o.y].name}')"><b>${players[o.y].name}</b><span>❤️ ${o.a.value}</span></div>`).join('')}</div>
             ${(() => {
                 const taken = ad.taken, dis = (taken && ad.holder === 0) || (i === 0 && !taken) || (taken && i === 0 && ad.holder === 0);
