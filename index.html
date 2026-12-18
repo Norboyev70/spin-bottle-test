@@ -4942,7 +4942,13 @@
     function toggleSelfEmojiPanel() {
         if (document.getElementById('selfEmojiPanel')) { closeSelfEmojiPanel(); toggleSelfChip(false); return; }
         ensureSelfEmojiStyle();
+        // Stol o'lchami o'zgarmasligi uchun: panel ochilishidan OLDIN tepa qator va chat balandligini o'lchab olamiz
+        const th0 = document.getElementById('topActionBar'), cs0 = document.querySelector('.chat-section');
+        const thH = th0 ? th0.getBoundingClientRect().height : 0, csH = cs0 ? cs0.getBoundingClientRect().height : 0;
         toggleSelfChip(true);
+        const sb0 = document.querySelector('.self-bar');
+        if (sb0 && thH > 0) { sb0.style.height = thH + 'px'; sb0.style.flex = 'none'; }   // oq panel tepa qator bilan bir xil balandlikda
+        const sbH = sb0 ? sb0.getBoundingClientRect().height : 0;
         const pnl = document.createElement('div');
         pnl.id = 'selfEmojiPanel';
         const ALL = SELF_EMOJI;
@@ -4952,6 +4958,12 @@
         if (th) th.style.display = 'none';
         const cs = document.querySelector('.chat-section');   // chat yashirilib, stikerlar stol tagiga to'g'ridan-to'g'ri joylashadi
         if (cs) { cs.style.display = 'none'; cs.parentNode.insertBefore(pnl, cs); } else document.body.appendChild(pnl);
+        // Panel chat egallagan joyning aynan o'zini egallaydi -> o'yin maydoni balandligi o'zgarmaydi -> stol kichrayib/yaqinlashib ketmaydi
+        if (csH > 0) {
+            const H = Math.round(csH + thH - sbH);
+            pnl.style.height = H + 'px'; pnl.style.boxSizing = 'border-box';
+            const g = pnl.querySelector('.sep-grid'); if (g) g.style.maxHeight = Math.max(120, H - 52) + 'px';
+        }
         requestAnimationFrame(() => { fitSeats(); renderPlayers(); });
     }
     // Simail narxi (panelda ko'rsatiladi): aksariyati 1; ba'zilari 2 yoki 3
