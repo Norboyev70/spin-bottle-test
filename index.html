@@ -1131,12 +1131,12 @@
             position: absolute;
             top: -12px;
             right: -10px;
-            width: 36px;
-            height: 36px;
+            width: 30px;
+            height: 30px;
             border-radius: 50%;
             background: #fff;
             color: #7cc232;
-            font-size: 20px;
+            font-size: 17px;
             font-weight: 700;
             display: flex;
             align-items: center;
@@ -1145,16 +1145,15 @@
             cursor: pointer;
             z-index: 2;
         }
-        .profile-top { position:absolute; left:-6px; top:14px; z-index:3; background:#ffb31f; color:#fff; font-weight:700; font-size:15px; letter-spacing:1px; padding:6px 14px 6px 12px; border-radius:0 4px 4px 0; box-shadow:0 2px 6px rgba(0,0,0,.35); }
+        .profile-top { position:absolute; left:-6px; top:14px; z-index:3; width:72px; height:38px; box-sizing:border-box; line-height:38px; text-align:center; background:#ffb31f; color:#fff; font-weight:700; font-size:20px; letter-spacing:1px; padding:0 0 0 6px; border-radius:0 4px 4px 0; box-shadow:0 2px 6px rgba(0,0,0,.35); }
         .profile-photo {
             position: relative;
             width: 100%;
-            height: 240px;
+            aspect-ratio: 1 / 1;
             border-radius: 22px 22px 0 0;
-            overflow: hidden;
-            background: #111;
+            overflow: visible;
         }
-        .profile-photo img { width: 100%; height: 100%; object-fit: cover; }
+        .profile-photo img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 22px 22px 0 0; background: #111; }
         .profile-frames-btn { position:absolute; right:10px; bottom:10px; width:28px; height:28px; z-index:2; cursor:pointer; display:flex; align-items:center; justify-content:center; }
         .profile-frames-btn svg { width:24px; height:24px; filter:drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
         .profile-name {
@@ -1179,7 +1178,7 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 6px 16px;
+            padding: 0 16px;
         }
         .stat-line {
             display: flex;
@@ -1187,7 +1186,8 @@
             gap: 10px;
             font-size: 16px;
             font-weight: 600;
-            margin: 6px 0;
+            line-height: 22px;
+            margin: 3px 0;
         }
         .stat-line small { font-size: 11px; font-weight: 400; color: #999; }
         .stat-kiss { color: #d8411f; }
@@ -1195,7 +1195,7 @@
         .kiss-ic svg { width:100%; height:100%; display:block; }
         .stat-music { color: #ff2d95; }
         .stat-smile { color: #f08a00; }
-        .profile-trophy { font-size: 52px; line-height: 1; }
+        .profile-trophy { font-size: 55px; line-height: 1; }
         .steal-note { position:absolute; top:56px; left:10px; right:10px; z-index:9999; display:flex; gap:10px; align-items:center; background:rgba(20,28,40,.96); color:#fff; border-radius:14px; padding:10px 12px; font-size:12.5px; line-height:1.35; box-shadow:0 6px 20px rgba(0,0,0,.5); cursor:pointer; }
     .steal-note img { width:42px; height:42px; border-radius:10px; object-fit:cover; flex:none; }
     .steal-note b { color:#ff7ab8; }
@@ -1218,15 +1218,16 @@
             background: #e0e0e0;
         }
         .profile-toggle span {
-            width: 56px;
-            height: 24px;
-            border-radius: 8px;
+            width: 33px;
+            height: 14px;
+            border-radius: 5px;
             background: #ececec;
             color: #888;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 12px;
+            font-size: 10px;
+            line-height: 1;
             cursor: pointer;
             transition: transform 0.2s;
         }
@@ -1234,19 +1235,22 @@
         .profile-admirer {
             display: flex;
             gap: 12px;
-            padding: 8px 14px;
+            margin: 0 14px;
+            padding: 6px 0 8px;
             align-items: center;
             border-bottom: 1px solid #e6e6e6;
         }
-        .profile-admirer img { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; }
-        .admirer-title { font-size: 15px; color: #444; }
+        .profile-admirer img { width: 60px; height: 60px; border-radius: 12px; object-fit: cover; }
+        .admirer-title { font-size: 17px; color: #555; }
         .admirer-title b { color: #e870a8; font-weight: 600; }
-        .admirer-hearts { display: flex; align-items: center; gap: 8px; font-size: 16px; margin: 2px 0 5px; color: #222; }
+        .admirer-hearts { display: flex; align-items: center; gap: 8px; font-size: 19px; margin: 1px 0 4px; color: #222; }
+        .admirer-hearts > span { font-size: 22px; line-height: 1; }
+        .admirer-hearts small { font-size: 13px; color: #999; font-weight: 400; margin-left: 2px; }
         .leave-btn {
             background: #8dc63f;
             color: #fff;
             border: none;
-            padding: 5px 22px;
+            width: 75px; height: 23px; padding: 0;
             font-size: 14px;
             border-radius: 3px;
             cursor: pointer;
@@ -1254,7 +1258,7 @@
         .profile-actions {
             display: flex;
             justify-content: space-between;
-            padding: 10px 14px 12px;
+            padding: 10px 14px 19px;
         }
         .action-item {
             display: flex;
@@ -1263,10 +1267,10 @@
             gap: 3px;
             width: 56px;
         }
-        .action-item small { font-size: 10.5px; color: #666; font-weight: 600; }
+        .action-item small { display: none; }
         .action-circle {
-            width: 48px;
-            height: 48px;
+            width: 43px;
+            height: 43px;
             border-radius: 50%;
             display: flex;
             align-items: center;
@@ -1276,7 +1280,7 @@
             box-shadow: 0 3px 8px rgba(0,0,0,0.25);
             transition: transform 0.1s;
         }
-        .action-circle svg { width: 26px; height: 26px; }
+        .action-circle svg { width: 24px; height: 24px; }
         .action-circle:active { transform: scale(0.92); }
         .action-circle.on { outline: 3px solid rgba(0,0,0,0.18); }
 
@@ -2203,6 +2207,7 @@
     let blocked = new Set();   // bloklangan o'yinchilar ID si (saqlash — pastda)
     const isBlockedIdx = i => i > 0 && !!players[i] && blocked.has(players[i].id);
     const blockedPair = (a, b) => (a === 0 && isBlockedIdx(b)) || (b === 0 && isBlockedIdx(a));
+    const ADMIRER_NONE = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#dbe8ef"/><g fill="#e6eff4" stroke="#aebfca" stroke-width="2" stroke-dasharray="5 4"><circle cx="50" cy="36" r="16"/><path d="M18 100c0-22 14-36 32-36s32 14 32 36z"/></g></svg>');
     const HIDDEN_AVATAR = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#4a5163"/><circle cx="50" cy="38" r="17" fill="#8b93a5"/><path d="M16 92c2-22 17-32 34-32s32 10 34 32z" fill="#8b93a5"/></svg>');
 
     const container = document.getElementById('playersCircle');
@@ -3863,12 +3868,24 @@
     // Musiqa — pushti (SVG), juftlik — ikkita qizil yurak (kichigi oldinda), tabassum — sariq (oddiy emoji)
     // blue=true: tanlanmagan tab — hammasi osmon rangida; tanlangani (va ro'yxatdagi) — asl rangda (yurak va o'pish qizil)
     const KB_BLUE = '#4fa3ea';
+    let kbGid = 0;
     const kbIco = (t, blue) => {
         if (t.ic === 'note') return `<svg viewBox="0 0 24 24" width="1em" height="1em" style="display:inline-block;vertical-align:-0.12em"><g fill="${blue ? KB_BLUE : '#e0529c'}"><ellipse cx="7" cy="18" rx="3.6" ry="3"/><ellipse cx="17" cy="16" rx="3.6" ry="3"/><path d="M9.6 18V5.5l10-2.2V16h-2V6.9L11.6 8.2V18z"/></g></svg>`;
         // Yurak — doim bir xil to'q qizil (#e8112d), shriftga bog'liq emas
         const heart = (sz, x, y) => `<svg viewBox="0 0 24 24" style="position:absolute;left:${x};top:${y};width:${sz};height:${sz}"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" fill="${blue ? KB_BLUE : '#e8112d'}"/></svg>`;
-        if (t.ic === '❤️') return `<span style="position:relative;display:inline-block;width:1.05em;height:1em;vertical-align:-0.12em">${heart('1.05em', '0', '0')}</span>`;
-        if (t.ic === 'pair') return `<span style="position:relative;display:inline-block;width:1.45em;height:1.05em;vertical-align:-0.1em">${heart('1em', '0', '-0.05em')}${heart('0.7em', '0.72em', '0.3em')}</span>`;
+        if (t.ic === '❤️') {
+            const id = 'kbg' + (++kbGid);
+            return `<span style="position:relative;display:inline-block;width:1.05em;height:1em;vertical-align:-0.12em"><svg viewBox="0 0 24 24" style="position:absolute;left:0;top:0;width:1.05em;height:1.05em"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${blue ? KB_BLUE : '#ff8a1c'}"/><stop offset="1" stop-color="${blue ? KB_BLUE : '#e63a0a'}"/></linearGradient></defs><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" fill="url(#${id})"/></svg></span>`;
+        }
+        // Ikki yurak (reyting jadvalidagidek): orqada katta yurak o'ngda-yuqorida, oldida kichigi chapda-pastda. Apelsin-qizil gradient
+        if (t.ic === 'pair') {
+            const D = 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z';
+            const pr = (sz, x, y, rim) => {
+                const id = 'kbg' + (++kbGid);
+                return `<svg viewBox="0 0 24 24" style="position:absolute;left:${x};top:${y};width:${sz};height:${sz};overflow:visible"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${blue ? KB_BLUE : '#ff8a1c'}"/><stop offset="1" stop-color="${blue ? KB_BLUE : '#e63a0a'}"/></linearGradient></defs><path d="${D}" fill="url(#${id})"${rim ? ' stroke="rgba(255,255,255,0.55)" stroke-width="0.9"' : ''}/></svg>`;
+            };
+            return `<span style="position:relative;display:inline-block;width:1.5em;height:1.1em;vertical-align:-0.12em">${pr('1.05em', '0.45em', '-0.05em', false)}${pr('0.88em', '0', '0.22em', true)}</span>`;
+        }
         // 💋 va 😊: tanlanmagan bo'lsa ko'k tusga o'tkaziladi, tanlansa asl (💋 — qizil)
         return blue ? `<span style="filter:grayscale(1) brightness(0.8) sepia(1) hue-rotate(175deg) saturate(3.2)">${t.ic}</span>` : `<span>${t.ic}</span>`;
     };
@@ -4929,9 +4946,10 @@
         document.getElementById('tableSettingsModal').classList.remove('open');
 
         const p = players[i];
+        if (!quiet) admirerOpen = false;
         if (!quiet && window.__refreshProfile) window.__refreshProfile(i);   // serverdan yangi raqamlar
         const ad = admirers[i];
-        const admirer = players[ad.holder];
+        const admirer = players[ad.holder] || (ad.holder === -2 ? ad.ext : null);
         const admirerHearts = ad.value;
         const held = heldBy(i);
         const blk = isBlockedIdx(i);
@@ -4958,19 +4976,19 @@
                 <div id="profStatLines">${statsHtml(i)}</div>
                 <div class="profile-trophy">🏆</div>
             </div>
-            <div class="profile-toggle" id="profileToggle">${held.length ? '<span onclick="toggleAdmirer()">⌄</span>' : ''}</div>
-            <div class="held-list" id="heldList" style="display:none">${held.map(o => `<div class="held-row" onclick="openProfile(${o.y}, ${i})"><img src="${players[o.y].img}" alt="" onerror="imgError(this, '${players[o.y].name}')"><b>${players[o.y].name}</b><span>❤️ ${o.a.value}</span></div>`).join('')}</div>
+            <div class="profile-toggle ${admirerOpen ? 'collapsed' : ''}" id="profileToggle"><span onclick="toggleAdmirer()">⌄</span></div>
+            <div class="held-list" id="heldList" style="display:${admirerOpen && held.length ? 'block' : 'none'}">${held.map(o => `<div class="held-row" onclick="openProfile(${o.y}, ${i})"><img src="${players[o.y].img}" alt="" onerror="imgError(this, '${players[o.y].name}')"><b>${players[o.y].name}</b><span>❤️ ${o.a.value}</span></div>`).join('')}</div>
             ${(() => {
                 const taken = ad.taken, dis = (taken && ad.holder === 0) || (i === 0 && !taken) || (taken && i === 0 && ad.holder === 0);
                 const shown = taken && ad.holder !== i && !!admirer;   // o'z muxlisini o'zi olgan bo'lsa, o'zining profili/ismi ko'rsatilmaydi
-                const nm = shown ? admirer.name : "";
-                const im = shown ? admirer.img : HIDDEN_AVATAR;
-                const link = shown ? `onclick="openProfile(${ad.holder}, ${i})"` : '';
-                return `<div class="profile-admirer" id="admirerBlock">
+                const nm = shown ? admirer.name : (taken ? "" : "Muxlis yo'q");
+                const im = shown ? (admirer.img || fallbackAvatar(admirer.name)) : ADMIRER_NONE;
+                const link = shown && players[ad.holder] ? `onclick="openProfile(${ad.holder}, ${i})"` : '';
+                return `<div class="profile-admirer" id="admirerBlock" style="${admirerOpen ? '' : 'display:none'}">
                 <img class="admirer-link" src="${im}" alt="" ${link} onerror="imgError(this, '${shown ? admirer.name : ''}')">
                 <div>
-                    <div class="admirer-title ${shown ? 'admirer-link' : ''}" ${link}>${shown ? `<b>${admirer.name}</b>` : nm}</div>
-                    <div class="admirer-hearts"><span>❤️</span>${ad.value}</div>
+                    <div class="admirer-title ${link ? 'admirer-link' : ''}" ${link}>${shown ? `<b>${admirer.name}</b>` : nm}</div>
+                    <div class="admirer-hearts"><span>${kbIco({ ic: '❤️' })}</span>${fmt(ad.value)}${profileLikesRank[i] > 0 && ad.value > 1 ? ` <small>${fmt(profileLikesRank[i])} o'rin</small>` : ''}</div>
                     <button class="leave-btn" ${dis ? 'disabled' : ''} style="${dis ? 'background:#c9ced6;cursor:default;' : ''}" onclick="admireTake(${i})">Yoqtirish</button>
                 </div>
             </div>`;
@@ -5018,6 +5036,7 @@
 
     // ===== Profil pastidagi tugmalar: Tepki / Muzka / Yutuqlar =====
     let openSubName = null;
+    let admirerOpen = false;   // ⌄ bosilganda pastdan muxlis bloki (Yoqtirish) ochiladi
 
     const reactionList = ['😘', '😍', '😂', '😢', '😡', '👍', '🤝', '💐'];
     const badgeList = [
@@ -5135,13 +5154,14 @@
 
 
     function toggleAdmirer() {
-        // Muxlis bloki hech qachon yashirilmaydi; faqat "olingan muxlislar" ro'yxati ochiladi/yopiladi
-        const list = document.getElementById('heldList');
+        // ⌄: pastdan muxlis bloki (Yoqtirish tugmasi va yurak soni) to'liq ochiladi / yopiladi
+        const blk = document.getElementById('admirerBlock'), list = document.getElementById('heldList');
         const toggle = document.getElementById('profileToggle');
-        if (!list) return;
-        const open = list.style.display === 'none';
-        list.style.display = open ? 'block' : 'none';
-        toggle.classList.toggle('collapsed', open);
+        if (!blk) return;
+        admirerOpen = !admirerOpen;
+        blk.style.display = admirerOpen ? '' : 'none';
+        if (list) list.style.display = admirerOpen && list.children.length ? 'block' : 'none';
+        toggle.classList.toggle('collapsed', admirerOpen);
     }
 
     // ✉️ tugmasi — shu o'yinchi bilan shaxsiy chat ochadi
@@ -6423,7 +6443,8 @@
                 if (hid === myTgId) { ad.holder = 0; ad.taken = true; }
                 else {
                     const k = players.findIndex((pp, idx) => idx > 0 && Number(pp.id) === hid);
-                    if (k > 0) { ad.holder = k; ad.taken = true; }   // stolda bo'lmagan egasini ismi ko'rinmaydi
+                    if (k > 0) { ad.holder = k; ad.taken = true; }
+                    else { ad.holder = -2; ad.taken = true; ad.ext = { id: hid, name: String(fan.holder.name || ''), img: String(fan.holder.img || '') }; }   // egasi stolda yo'q (chiqib ketgan): ism va rasmi serverdan olinadi
                 }
             }
             admirers[i] = ad;
