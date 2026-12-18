@@ -4958,7 +4958,7 @@
         document.getElementById('tableSettingsModal').classList.remove('open');
 
         const p = players[i];
-        if (!quiet) admirerOpen = true;
+        if (!quiet || !document.querySelector('.profile-overlay.open')) admirerOpen = false;   // profil har safar yopiq (⌄) holatda ochiladi
         if (!quiet && window.__refreshProfile) window.__refreshProfile(i);   // serverdan yangi raqamlar
         const ad = admirers[i];
         const admirer = players[ad.holder] || (ad.holder === -2 ? ad.ext : null);
@@ -5041,6 +5041,7 @@
 
     function closeProfile() {
         profileStack = [];
+        admirerOpen = false;   // keyingi safar ham yopiq ochiladi
         document.getElementById('profileOverlay').classList.remove('open');
         document.getElementById('profSmileTop').style.display = 'none';
         const sub = document.getElementById('profileSub');
@@ -5049,7 +5050,7 @@
 
     // ===== Profil pastidagi tugmalar: Tepki / Muzka / Yutuqlar =====
     let openSubName = null;
-    let admirerOpen = true;    // muxlis bloki (Yoqtirish) odatda ochiq; ⌄ bosilsa yopiladi
+    let admirerOpen = false;   // ❤️/💞 qatorlari odatda yopiq; ⌄ bosilsa ochiladi (profil har safar yopiq ochiladi)
 
     const reactionList = ['😘', '😍', '😂', '😢', '😡', '👍', '🤝', '💐'];
     const badgeList = [
