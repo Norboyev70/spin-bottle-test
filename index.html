@@ -4968,6 +4968,14 @@
     }
     // Simail narxi (panelda ko'rsatiladi): aksariyati 1; ba'zilari 2 yoki 3
     const SELF_PRICE = { 1: 2, 17: 3 };
+    // Animatsiyali SVG stiker bir marta o'ynab bo'lgach brauzer keshida "ochilgan" holatda qotib qoladi (bir xil URL umumiy ishlatiladi).
+    // Har bosishda URL ni noyob qilamiz (SVG boshiga izoh qo'shamiz) — shunda stiker har safar boshidan, chapdan o'ngga ochilib chiqadi.
+    let __stkN = 0;
+    function freshSticker(src) {
+        const pre = 'data:image/svg+xml;utf8,';
+        if (typeof src !== 'string' || src.indexOf(pre) !== 0) return src;
+        try { return pre + encodeURIComponent('<!--' + (++__stkN) + '-->' + decodeURIComponent(src.slice(pre.length))); } catch (e) { return src; }
+    }
     function sendSelfEmoji(emoji) {
         const cost = SELF_PRICE[emoji] || 1;
         if ((window.__smileWallet || 0) < cost) { openTokenShop(); return; }
@@ -4992,7 +5000,7 @@
         // har bir simailning harakati (indeks bo'yicha, panel tartibida)
         ov.className = 'self-face-over';   // harakat rasmning o'zida
         ov.alt = '';
-        ov.src = src;
+        ov.src = freshSticker(src);   // har bosishda yangi nusxa: animatsiya boshidan qayta o'ynaydi
         frame.appendChild(ov);
         setTimeout(() => { ov.classList.add('self-face-out'); setTimeout(() => ov.remove(), 600); }, 5000);   // ~5 s turadi
     }
