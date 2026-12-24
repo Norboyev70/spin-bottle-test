@@ -240,8 +240,12 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
       if (target && members(target).length >= SEATS) return send(c, { t: 'toast', m: "Bu stol to'la" });
       if (!target) target = createTable(n);
     } else {
-      target = pickOther(c.tableId);
-      if (!target) return send(c, { t: 'toast', m: "Hozircha boshqa stol yo'q" });
+      // Tasodifiy stol: 1..100 orasidagi istalgan stol (joriy va to'la stollardan tashqari)
+      const open = [];
+      for (let n = 1; n <= TABLES; n++) if (n !== c.tableId && (!tables.has(n) || members(tables.get(n)).length < SEATS)) open.push(n);
+      if (!open.length) return send(c, { t: 'toast', m: "Hozircha bo'sh stol yo'q" });
+      const n = rand(open);
+      target = tables.get(n) || createTable(n);
     }
     if (cur) leave(c);
     join(c, target);
