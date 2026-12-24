@@ -4,6 +4,8 @@ const { WebSocketServer } = require('ws');
 
 module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q, ensureUser, awardKiss }) {
   const SEATS = 12;
+  const TABLES = 100;        // stol raqamlari: 1..100
+  const validTable = n => Number.isInteger(n) && n >= 1 && n <= TABLES;
   const AWAIT_MS = 10000;    // shisha aylantirish uchun navbat egasiga beriladigan vaqt
   const SPIN_MS = 3300;      // shisha aylanish animatsiyasi
   const CHOOSE_MS = 10000;   // ikkala o'yinchi uchun BITTA umumiy vaqt
@@ -40,7 +42,11 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
 
   // ---------- Stol va o'rindiqlar ----------
   function createTable(id) {
-    if (!id) { do { id = 100 + Math.floor(Math.random() * 900); } while (tables.has(id)); }
+    if (!id) {
+      const free = []; for (let n = 1; n <= TABLES; n++) if (!tables.has(n)) free.push(n);
+      if (!free.length) return null;
+      id = rand(free);
+    }
     const t = { id, seats: Array(SEATS + 1).fill(null), turn: null, phase: 'idle', timer: null, deadline: 0, match: null, chat: [] };
     tables.set(id, t);
     return t;
@@ -208,9 +214,11 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
     const me = q.get.get(id); if (me && me.referrer_id) ids.add(me.referrer_id);
     return ids;
   };
-  function onRibbon(c) {
+  function onRibbon(c, msg) {
     const now = Date.now(), recent = [], seen = new Set([c.tableId]);
-    for (const id of c.recent) { if (seen.has(id) || recent.length >= 5) continue; seen.add(id); recent.push({ n: id, ...counts(tables.get(id)) }); }
+    // Mijozda saqlangan stollar ham so'raladi: o'yinchilar soni ular uchun ham yangi bo'ladi
+    const asked = Array.isArray(msg.ids) ? msg.ids.slice(0, 5).filter(validTable) : [];
+    for (const id of [...asked, ...c.recent]) { if (seen.has(id) || recent.length >= 10) continue; seen.add(id); recent.push({ n: id, ...counts(tables.get(id)) }); }
     const fr = friendIds(c.id), friends = [];
     for (const id of fr) { const o = online.get(id); if (o && o.tableId && o.tableId !== c.tableId) friends.push({ id: o.id, name: o.name, img: o.img, table: o.tableId, ...counts(tables.get(o.tableId)) }); }
     const gifts = [], gseen = new Set();
@@ -226,7 +234,7 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
     let target;
     if (msg.to != null) {
       const n = Math.floor(Number(msg.to));
-      if (!(n >= 1 && n <= 9999)) return;
+      if (!validTable(n)) return;
       if (n === c.tableId) return send(c, { t: 'toast', m: 'Siz allaqachon shu stoldasiz' });
       target = tables.get(n);
       if (target && members(target).length >= SEATS) return send(c, { t: 'toast', m: "Bu stol to'la" });
@@ -274,7 +282,9 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
         online.set(user.id, c);
         // Ulanish uzilib qayta ulangan bo'lsa (masalan, o'yin pastga tushirilganda), avvalgi stolga qaytariladi
         const back = msg.resume && Number.isInteger(msg.table) ? tables.get(msg.table) : null;
-        join(c, back && members(back).length < SEATS ? back : (pickOther(null) || createTable()));
+        const first = back && members(back).length < SEATS ? back : (pickOther(null) || createTable());
+        if (!first) { send(c, { t: 'toast', m: "Hamma stollar to'la, birozdan keyin kiring" }); return ws.close(4004, 'full'); }
+        join(c, first);
         return;
       }
       switch (msg.t) {
@@ -283,7 +293,7 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
         case 'chat': onChat(c, msg); break;
         case 'gift': onGift(c, msg); break;
         case 'music': onMusic(c, msg); break;
-        case 'ribbon': onRibbon(c); break;
+        case 'ribbon': onRibbon(c, msg); break;
         case 'switch': onSwitch(c, msg); break;
         case 'profile': onProfile(c, msg); break;
       }
