@@ -53,6 +53,8 @@ CREATE TABLE IF NOT EXISTS reports (rid INTEGER PRIMARY KEY AUTOINCREMENT, repor
 CREATE TABLE IF NOT EXISTS admin_log (ts INTEGER NOT NULL, by_id INTEGER NOT NULL, text TEXT NOT NULL);
 `);
 db.exec('CREATE TABLE IF NOT EXISTS gift_counts (user_id INTEGER NOT NULL, icon TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, icon))');
+// Admin bergan yurak: Lider tasdiqlamaguncha qo'shilmaydi
+db.exec('CREATE TABLE IF NOT EXISTS heart_requests (rid INTEGER PRIMARY KEY AUTOINCREMENT, by_id INTEGER NOT NULL, target_id INTEGER NOT NULL, delta INTEGER NOT NULL, ts INTEGER NOT NULL)');
 const giftsTotalOf = id => db.prepare('SELECT COALESCE(SUM(n), 0) v FROM gift_counts WHERE user_id = ?').get(id).v;
 const isBanned = id => !!db.prepare('SELECT 1 FROM bans WHERE id = ?').get(id);
 const roleOf = id => id === ADMIN_ID ? 'super' : db.prepare('SELECT 1 FROM admins WHERE id = ?').get(id) ? 'admin' : 'user';
@@ -189,8 +191,8 @@ app.post('/api/spend', auth, (req, res) => {
 app.post('/api/profile', auth, (req, res) => {
   const id = req.tg.id, u = q.get.get(id);
   if (!u) return res.status(404).json({ error: 'no user' });
-  const g = req.body && req.body.gender, age = Math.floor(Number(req.body && req.body.age));
-  if ((g !== 'M' && g !== 'F') || !(age >= 13 && age <= 99)) return res.status(400).json({ error: 'bad profile' });
+  const g = (req.body && req.body.gender) || u.gender || null, age = Math.floor(Number(req.body && req.body.age));
+  if ((g !== null && g !== 'M' && g !== 'F') || !(age >= 13 && age <= 99)) return res.status(400).json({ error: 'bad profile' });
   q.setProfile.run(g, age, id);
   res.json(state(id));
 });
@@ -422,11 +424,30 @@ app.post('/api/admin', auth, (req, res) => {
   const validId = Number.isSafeInteger(id) && id > 0;
   const deny = (code, error) => res.status(code).json({ error });
   const log = text => db.prepare('INSERT INTO admin_log (ts, by_id, text) VALUES (?,?,?)').run(Date.now(), me, text);
+  // 24 soat ichida javob berilmagan so'rovlar bekor bo'ladi
+  db.prepare('DELETE FROM heart_requests WHERE ts < ?').run(Date.now() - DAY);
+  let pending = false;
   if (b.action === 'hearts') {
     const u = validId && q.get.get(id), d = Math.trunc(Number(b.delta));
     if (!u || !d || Math.abs(d) > 1000000) return deny(400, 'bad request');
-    q.setHearts.run(Math.max(0, u.hearts + d), id);
-    log(`${nameOf(id)}: ${d > 0 ? '+' : ''}${d} ❤️`);
+    if (d > 0 && role !== 'super') {
+      db.prepare('INSERT INTO heart_requests (by_id, target_id, delta, ts) VALUES (?,?,?,?)').run(me, id, d, Date.now());
+      log(`${nameOf(id)}: +${d} ❤️ so'raldi (tasdiq kutilmoqda)`);
+      pending = true;
+    } else {
+      q.setHearts.run(Math.max(0, u.hearts + d), id);
+      log(`${nameOf(id)}: ${d > 0 ? '+' : ''}${d} ❤️`);
+    }
+  } else if (b.action === 'approveHearts' || b.action === 'rejectHearts') {
+    if (role !== 'super') return deny(403, 'forbidden');
+    const r = db.prepare('SELECT * FROM heart_requests WHERE rid = ?').get(Math.floor(Number(b.rid)) || 0);
+    if (!r) return deny(404, 'not found');
+    const ok = b.action === 'approveHearts';
+    db.transaction(() => {
+      db.prepare('DELETE FROM heart_requests WHERE rid = ?').run(r.rid);
+      if (ok) q.addHearts.run(r.delta, r.target_id);
+    })();
+    log(`${nameOf(r.target_id)}: +${r.delta} ❤️ ${ok ? '✅ tasdiqlandi' : '❌ rad etildi'} (so'ragan: ${nameOf(r.by_id)})`);
   } else if (b.action === 'ban' || b.action === 'unban') {
     // Bosh liderni hech kim, liderlarni faqat Bosh lider bloklaydi
     if (!validId || id === me || id === ADMIN_ID || (role !== 'super' && roleOf(id) !== 'user')) return deny(403, 'forbidden');
@@ -435,7 +456,10 @@ app.post('/api/admin', auth, (req, res) => {
   } else if (b.action === 'addAdmin' || b.action === 'removeAdmin') {
     if (role !== 'super' || !validId || id === ADMIN_ID) return deny(403, 'forbidden');
     if (b.action === 'addAdmin') { db.prepare('INSERT OR IGNORE INTO admins (id) VALUES (?)').run(id); db.prepare('DELETE FROM bans WHERE id = ?').run(id); }
-    else db.prepare('DELETE FROM admins WHERE id = ?').run(id);
+    else {
+      db.prepare('DELETE FROM admins WHERE id = ?').run(id);
+      db.prepare('DELETE FROM heart_requests WHERE by_id = ?').run(id);
+    }
     log(`${nameOf(id)}: ${b.action === 'addAdmin' ? 'admin qilindi' : 'adminlikdan olindi'}`);
   } else if (b.action === 'closeReport') {
     db.prepare('DELETE FROM reports WHERE rid = ?').run(Math.floor(Number(b.rid)) || 0);
@@ -443,6 +467,8 @@ app.post('/api/admin', auth, (req, res) => {
   res.json({
     role: roleOf(me),
     superId: ADMIN_ID,
+    pending,
+    requests: role === 'super' ? db.prepare('SELECT * FROM heart_requests ORDER BY ts DESC').all().map(r => ({ rid: r.rid, name: nameOf(r.target_id), by: nameOf(r.by_id), delta: r.delta })) : [],
     admins: db.prepare('SELECT id FROM admins').all().map(r => r.id),
     bans: db.prepare('SELECT id FROM bans').all().map(r => ({ id: r.id, name: nameOf(r.id) })),
     reports: db.prepare('SELECT * FROM reports ORDER BY ts DESC LIMIT 100').all().map(r => ({ rid: r.rid, id: r.target_id, name: nameOf(r.target_id), by: nameOf(r.reporter_id), kind: r.kind, t: r.ts })),
