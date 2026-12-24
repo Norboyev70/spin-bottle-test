@@ -3813,6 +3813,13 @@
     let spinTimer = null;
     let roundTimer = null;
     let recentTables = [];
+    // Oxirgi kirilgan 5 ta stol: eng so'nggisi tepada (ilova yopilib ochilsa ham saqlanadi)
+    const RECENT_MAX = 5;
+    try { recentTables = (JSON.parse(localStorage.getItem('recentTables')) || []).filter(t => t.n >= 1 && t.n <= 100).slice(0, RECENT_MAX); } catch (e) {}
+    function rememberTable(n, m, f) {
+        recentTables = [{ n, m, f }].concat(recentTables.filter(t => t.n !== n)).slice(0, RECENT_MAX);
+        try { localStorage.setItem('recentTables', JSON.stringify(recentTables)); } catch (e) {}
+    }
     // Do'stlar (server ulanganda haqiqiy ma'lumot keladi)
     const tableFriends = [];
 
@@ -3825,20 +3832,11 @@
     }
 
     function renderTableDialog() {
-        const friends = tableFriends.map(fx => {
-            const p = players[fx.idx];
-            return `<div class="td-row" onclick="switchTable(${fx.table}, ${fx.m}, ${fx.f})">
-                <img class="td-avatar" src="${p.img}" alt="" onerror="imgError(this, '${p.name}')">
-                <span class="name">${p.flag} ${p.name}</span>${countsHtml(fx.m, fx.f)}</div>`;
-        }).join('');
         const recent = recentTables.map(t => `
             <div class="td-row" onclick="switchTable(${t.n}, ${t.m}, ${t.f})">
                 <span class="td-tile">${tableBottleSvg()}</span>
                 <span class="name">#${t.n}</span>${countsHtml(t.m, t.f)}</div>`).join('');
         document.getElementById('tableDialogBody').innerHTML = `
-            <div class="td-label">Do'stlar va tanishlar</div>
-            ${friends}
-            <div class="td-divider"></div>
             <div class="td-label">Yaqinda bo'lgan stollaringiz</div>
             ${recent}`;
     }
@@ -7105,6 +7103,8 @@
             currentPlayerIndex = idx >= 0 ? idx : -1;
             renderPlayers(); updateHud();
             document.getElementById('tableNumber').innerText = m.id; currentTable = m.id;
+            rememberTable(m.id, players.filter(p => p.gender !== 'F').length, players.filter(p => p.gender === 'F').length);
+            if (document.getElementById('tableDialog').classList.contains('open')) renderTableDialog();
             if (changed) { closeTableDialog(); showToast(`Stol #${m.id}`); }
             if (players.length < 2 && (changed || first)) setTimeout(() => { if (players.length < 2) showToast("Boshqa o'yinchilar kutilmoqda…"); }, 800);
         }
@@ -7166,28 +7166,20 @@
         randomTable = function () { send({ t: 'switch' }); };
         switchTable = function (n) { send({ t: 'switch', to: n }); closeTableDialog(); };
         const origOpen = openTableDialog;
-        openTableDialog = function () { if (window.MP) send({ t: 'ribbon' }); origOpen(); };
+        openTableDialog = function () { if (window.MP) send({ t: 'ribbon', ids: recentTables.map(t => t.n) }); origOpen(); };
         const prevRender = renderTableDialog;
         renderTableDialog = function () {
             if (!window.MP) return prevRender();
-            const r = ribbon || { recent: [], friends: [], gifts: [] };
-            const none = t => `<div class="td-label" style="opacity:.55;font-weight:400">${t}</div>`;
-            const friends = r.friends.map(f => `<div class="td-row" onclick="switchTable(${f.table})">
-                <img class="td-avatar" src="${esc(f.img)}" alt="${esc(f.name)}" onerror="imgError(this, this.alt)">
-                <span class="name">${esc(f.name)}</span>${countsHtml(f.m, f.f)}</div>`).join('');
-            const gifts = r.gifts.map(g => `<div class="td-row" onclick="switchTable(${g.table})" style="flex-wrap:wrap">
-                <span class="td-tile">${tableBottleSvg()}</span><span class="name">#${g.table}</span>${countsHtml(g.m, g.f)}
-                <div style="width:100%;display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;opacity:.9">
-                    <img src="${esc(g.from.img)}" alt="${esc(g.from.name)}" onerror="imgError(this, this.alt)" style="width:22px;height:22px;border-radius:50%;object-fit:cover">
-                    <span>${esc(g.from.name)}</span><span style="font-size:16px">${gHTML(g.icon)}</span></div></div>`).join('');
-            const recent = r.recent.map(t => `<div class="td-row" onclick="switchTable(${t.n})">
+            const r = ribbon || { recent: [] };
+            // Tartib o'zimizda saqlanadi, o'yinchilar soni serverdan yangilanadi
+            const fromServer = new Map(r.recent.map(t => [t.n, t]));
+            const list = recentTables.map(t => t.n === currentTable ? t : fromServer.get(t.n) || t)
+                .concat(r.recent.filter(t => !recentTables.some(x => x.n === t.n)))
+                .slice(0, RECENT_MAX);
+            const recent = list.map(t => `<div class="td-row" onclick="switchTable(${t.n})">
                 <span class="td-tile">${tableBottleSvg()}</span><span class="name">#${t.n}</span>${countsHtml(t.m, t.f)}</div>`).join('');
             document.getElementById('tableDialogBody').innerHTML = `
-                <div class="td-label">Do'stlar va tanishlar</div>${friends || none("Hozircha do'stlaringiz o'ynamayapti")}
-                <div class="td-divider"></div>
-                <div class="td-label">Sovg'a tashlangan stollar</div>${gifts || none("Hozircha yo'q")}
-                <div class="td-divider"></div>
-                <div class="td-label">Yaqinda bo'lgan stollaringiz</div>${recent || none("Hozircha yo'q")}`;
+                <div class="td-label">Yaqinda bo'lgan stollaringiz</div>${recent || `<div class="td-label">Hozircha yo'q</div>`}`;
         };
         // Profil o'zgarsa (jins, ramka, ism) stoldagilar ham ko'radi
         ['saveProfileSettings', 'applyFrame'].forEach(n => {
