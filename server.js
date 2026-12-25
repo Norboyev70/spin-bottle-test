@@ -15,12 +15,10 @@ const KISS_TARGET = Number(env.REF_KISS_TARGET) || 50;
 const REWARD = Number(env.REF_REWARD) || 20;
 const REWARD_PREMIUM = Number(env.REF_REWARD_PREMIUM) || 50;
 const DAILY_REWARD = Number(env.DAILY_REWARD) || 10;
-const DEV_MODE = env.DEV_MODE === '1';
 const DAY = 24 * 3600 * 1000;
 const ADMIN_ID = Number(env.ADMIN_ID) || 8711342484;          // Bosh lider
 
-if (!DEV_MODE && !BOT_TOKEN) { console.error('BOT_TOKEN yozilmagan (.env faylini tekshiring)'); process.exit(1); }
-if (DEV_MODE) console.warn('⚠️  DEV_MODE yoqilgan: autentifikatsiya o\'chirilgan. Internetda ISHLATMANG!');
+if (!BOT_TOKEN) { console.error('BOT_TOKEN yozilmagan (.env faylini tekshiring)'); process.exit(1); }
 
 // ---------- Baza ----------
 const db = new Database(env.DB_FILE || './data.sqlite');
@@ -43,7 +41,7 @@ CREATE INDEX IF NOT EXISTS idx_kiss_ts ON kiss_events(ts, user_id);
 CREATE INDEX IF NOT EXISTS idx_users_referrer ON users(referrer_id);
 CREATE INDEX IF NOT EXISTS idx_ref_inviter ON referrals(inviter_id);
 `);
-for (const [col, def] of [['stars', 'INTEGER NOT NULL DEFAULT 0'], ['avatar', 'TEXT'], ['music', 'INTEGER NOT NULL DEFAULT 0'], ['smiles', 'INTEGER NOT NULL DEFAULT 0'], ['gender', 'TEXT'], ['age', 'INTEGER'], ['smile_wallet', 'INTEGER NOT NULL DEFAULT 0']]) {
+for (const [col, def] of [['stars', 'INTEGER NOT NULL DEFAULT 0'], ['avatar', 'TEXT'], ['music', 'INTEGER NOT NULL DEFAULT 0'], ['smiles', 'INTEGER NOT NULL DEFAULT 0'], ['gifts_total', 'INTEGER NOT NULL DEFAULT 0'], ['b_double', 'INTEGER NOT NULL DEFAULT 10'], ['b_kiss', 'INTEGER NOT NULL DEFAULT 29'], ['gender', 'TEXT'], ['age', 'INTEGER'], ['smile_wallet', 'INTEGER NOT NULL DEFAULT 0']]) {
   if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${def}`);
 }
 db.exec(`
@@ -52,10 +50,6 @@ CREATE TABLE IF NOT EXISTS bans (id INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS reports (rid INTEGER PRIMARY KEY AUTOINCREMENT, reporter_id INTEGER NOT NULL, target_id INTEGER NOT NULL, kind TEXT NOT NULL, ts INTEGER NOT NULL, UNIQUE (reporter_id, target_id, kind));
 CREATE TABLE IF NOT EXISTS admin_log (ts INTEGER NOT NULL, by_id INTEGER NOT NULL, text TEXT NOT NULL);
 `);
-db.exec('CREATE TABLE IF NOT EXISTS gift_counts (user_id INTEGER NOT NULL, icon TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, icon))');
-// Admin bergan yurak: Lider tasdiqlamaguncha qo'shilmaydi
-db.exec('CREATE TABLE IF NOT EXISTS heart_requests (rid INTEGER PRIMARY KEY AUTOINCREMENT, by_id INTEGER NOT NULL, target_id INTEGER NOT NULL, delta INTEGER NOT NULL, ts INTEGER NOT NULL)');
-const giftsTotalOf = id => db.prepare('SELECT COALESCE(SUM(n), 0) v FROM gift_counts WHERE user_id = ?').get(id).v;
 const isBanned = id => !!db.prepare('SELECT 1 FROM bans WHERE id = ?').get(id);
 const roleOf = id => id === ADMIN_ID ? 'super' : db.prepare('SELECT 1 FROM admins WHERE id = ?').get(id) ? 'admin' : 'user';
 // Ism HTML yoki JS kodini buzmasligi uchun tozalanadi (apostrof ’ ga almashadi)
@@ -96,13 +90,10 @@ function verifyInitData(initData) {
   try { const user = JSON.parse(p.get('user')); return user && user.id ? user : null; } catch { return null; }
 }
 function auth(req, res, next) {
-  let user = verifyInitData(req.get('X-Init-Data'));
-  if (!user && DEV_MODE && req.get('X-Dev-User')) {
-    user = { id: Number(req.get('X-Dev-User')), first_name: 'Dev' + req.get('X-Dev-User'), is_premium: req.get('X-Dev-Premium') === '1' };
-  }
+  const user = verifyInitData(req.get('X-Init-Data'));
   if (!user || !Number.isFinite(user.id)) return res.status(401).json({ error: 'unauthorized' });
   if (isBanned(user.id)) return res.status(403).json({ error: 'banned' });
-  req.tg = user; next();
+  req.tg = user; rateLimit(req, res, next);
 }
 
 // ---------- Yordamchilar ----------
@@ -110,16 +101,16 @@ const linkFor = id => `https://t.me/${BOT_USERNAME}${APP_SHORT_NAME ? '/' + APP_
 function state(id) {
   const u = q.get.get(id);
   return {
-    hearts: u.hearts, smileWallet: u.smile_wallet, role: roleOf(id), kisses: u.kisses, stars: u.stars, gender: u.gender || null, age: u.age || null,
+    hearts: u.hearts, smileWallet: u.smile_wallet, boosters: { double: u.b_double, kiss: u.b_kiss }, role: roleOf(id), kisses: u.kisses, stars: u.stars, gender: u.gender || null, age: u.age || null,
     rank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE stars > ?').get(u.stars).c,
     invited: q.invited.get(id).c, earned: q.earned.get(id).s,
+    bottles: db.prepare('SELECT bottle FROM bottles WHERE user_id = ?').all(id).map(r => r.bottle),
     link: linkFor(id), dailyReadyAt: u.daily_at ? u.daily_at + DAY : 0,
-    music: u.music || 0, smiles: u.smiles || 0,
-    musicRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE music > ?').get(u.music || 0).c,
-    kissRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE kisses > ?').get(u.kisses || 0).c,
+    music: u.music || 0, smiles: u.smiles || 0, giftsTotal: u.gifts_total || 0,
+    kissRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE kisses > ?').get(u.kisses).c,
     smileRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE smiles > ?').get(u.smiles || 0).c,
-    giftsTotal: giftsTotalOf(id),
-    collect: db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ? AND owner_id <> holder_id').get(id).v,
+    musicRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE music > ?').get(u.music || 0).c,
+    collect: db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ?').get(id).v,
     likes: (db.prepare('SELECT value - 1 v FROM fans WHERE owner_id = ? AND holder_id IS NOT NULL AND value > 1').get(id) || { v: 0 }).v
   };
 }
@@ -133,28 +124,27 @@ const rewardIfDue = db.transaction(invitee => {
   q.addRef.run(invitee, u.referrer_id, reward, Date.now());
   q.addHearts.run(reward, u.referrer_id);
 });
-// Ikki o'yinchi o'pishganda: booster ballari qo'shiladi, referal tekshiriladi (o'pish va 1 ⭐ allaqachon tables.js -> giveKiss da yozilgan)
+// Ikki o'yinchi o'pishganda: 💋 va 1 ⭐ allaqachon yozilgan (tables.js -> giveKiss),
+// bu yerda faqat booster qo'shimchasi va referal mukofoti
 function awardKiss(id, gain) {
-  q.addStars.run(Math.min(6, Math.max(1, gain | 0 || 1)) - 1, id);
+  const extra = Math.min(6, Math.max(1, gain | 0 || 1)) - 1;
+  if (extra) q.addStars.run(extra, id);
   rewardIfDue(id);
+}
+// Umumiy tezlik cheklovi: bir kalitga (foydalanuvchi ID yoki IP) daqiqasiga RATE_MAX so'rov
+const RATE_MAX = Number(env.RATE_MAX) || 120, hits = new Map();
+setInterval(() => hits.clear(), 60000).unref();
+function rateLimit(req, res, next) {
+  const key = (req.tg && req.tg.id) || req.ip;
+  const n = (hits.get(key) || 0) + 1; hits.set(key, n);
+  if (n > RATE_MAX) return res.status(429).json({ error: 'too_many_requests' });
+  next();
 }
 
 // ---------- API ----------
 const app = express();
 app.disable('x-powered-by');
-// Xavfsizlik sarlavhalari va umumiy tezlik cheklovi (IP bo'yicha, daqiqada RATE_MAX so'rov)
-const RATE_MAX = Number(env.RATE_MAX) || 120;
-const rateHits = new Map();
-app.use((req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  const now = Date.now(), ip = req.ip || 'x';
-  let h = rateHits.get(ip);
-  if (!h || now - h.t > 60000) { h = { t: now, n: 0 }; rateHits.set(ip, h); }
-  if (++h.n > RATE_MAX) return res.status(429).json({ error: 'rate_limited' });
-  next();
-});
-setInterval(() => { const cut = Date.now() - 60000; for (const [ip, h] of rateHits) if (h.t < cut) rateHits.delete(ip); }, 60000).unref();
+app.use((_, res, next) => { res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' }); next(); });
 app.use(express.json({ limit: '10kb' }));
 
 // Foydalanuvchini bazaga yozadi / yangilaydi. Referal faqat YANGI o'yinchi uchun hisoblanadi, o'zini o'zi taklif qila olmaydi
@@ -191,8 +181,8 @@ app.post('/api/spend', auth, (req, res) => {
 app.post('/api/profile', auth, (req, res) => {
   const id = req.tg.id, u = q.get.get(id);
   if (!u) return res.status(404).json({ error: 'no user' });
-  const g = (req.body && req.body.gender) || u.gender || null, age = Math.floor(Number(req.body && req.body.age));
-  if ((g !== null && g !== 'M' && g !== 'F') || !(age >= 13 && age <= 99)) return res.status(400).json({ error: 'bad profile' });
+  const g = req.body && req.body.gender, age = Math.floor(Number(req.body && req.body.age));
+  if ((g !== 'M' && g !== 'F') || !(age >= 13 && age <= 99)) return res.status(400).json({ error: 'bad profile' });
   q.setProfile.run(g, age, id);
   res.json(state(id));
 });
@@ -208,34 +198,45 @@ app.post('/api/daily', auth, (req, res) => {
 
 
 // ---------- Reyting jadvallari ----------
-const PERIOD_MS = { all: 0, week: 7 * DAY, day: DAY };
+// Davr kalendar bo'yicha boshlanadi (Toshkent, UTC+5): bugun 00:00, dushanba, oyning 1-kuni
+const TZ_MS = Number(env.TZ_OFFSET_HOURS ?? 5) * 3600 * 1000;
+function periodStart(period) {
+  const d = new Date(Date.now() + TZ_MS);
+  d.setUTCHours(0, 0, 0, 0);
+  if (period === 'week') d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7);
+  if (period === 'month') d.setUTCDate(1);
+  return d.getTime() - TZ_MS;
+}
 app.post('/api/board', auth, (req, res) => {
   const tab = ['kisses', 'hearts', 'stars', 'collect', 'likes', 'music', 'smile'].includes(req.body && req.body.tab) ? req.body.tab : 'kisses';
-  const period = PERIOD_MS[req.body && req.body.period] !== undefined ? req.body.period : 'all';
+  const period = ['day', 'week', 'month'].includes(req.body && req.body.period) ? req.body.period : 'all';
   const limit = Math.min(50, Math.max(1, Number(req.body && req.body.limit) || 10));
   const me = req.tg.id, self = q.get.get(me) || { kisses: 0, hearts: 0, stars: 0, music: 0, smiles: 0 };
   let top, mine, rank;
-  if (tab === 'likes') {
+  if (period !== 'all' && ['kisses', 'music', 'smile', 'likes', 'collect'].includes(tab)) {
+    // faqat shu davrda bo'lgan voqealar. since — server hisoblagan butun son
+    const since = Math.floor(periodStart(period));
+    const src = tab === 'kisses' ? `SELECT user_id id, COUNT(*) v FROM kiss_events WHERE ts >= ${since} GROUP BY user_id`
+      : tab === 'collect' ? `SELECT holder_id id, SUM(value) v FROM fans WHERE holder_id IS NOT NULL AND taken_at >= ${since} GROUP BY holder_id`
+      : `SELECT user_id id, SUM(amount) v FROM score_events WHERE kind = '${tab}' AND ts >= ${since} GROUP BY user_id`;
+    top = db.prepare(`SELECT u.id, u.name, u.avatar img, c.v FROM (${src}) c JOIN users u ON u.id = c.id ORDER BY c.v DESC, u.id LIMIT ?`).all(limit);
+    mine = (db.prepare(`SELECT v FROM (${src}) WHERE id = ?`).get(me) || { v: 0 }).v;
+    rank = db.prepare(`SELECT COUNT(*) + 1 c FROM (${src}) WHERE v > ?`).get(mine).c;
+  } else if (tab === 'likes') {
     // yoqtirish soni: o'yinchi muxlisi necha marta olingan (birinchi raqam, ya'ni 1, hisobga kirmaydi)
     top = db.prepare('SELECT u.id, u.name, u.avatar img, f.value - 1 v FROM fans f JOIN users u ON u.id = f.owner_id WHERE f.holder_id IS NOT NULL AND f.value > 1 ORDER BY f.value DESC, u.id LIMIT ?').all(limit);
     const mr = db.prepare('SELECT value - 1 v FROM fans WHERE owner_id = ? AND holder_id IS NOT NULL AND value > 1').get(me);
     mine = mr ? mr.v : 0;
     rank = db.prepare('SELECT COUNT(*) + 1 c FROM fans WHERE holder_id IS NOT NULL AND value - 1 > ?').get(mine).c;
   } else if (tab === 'collect') {
-    top = db.prepare('SELECT u.id, u.name, u.avatar img, c.v FROM (SELECT holder_id id, SUM(value) v FROM fans WHERE holder_id IS NOT NULL AND owner_id <> holder_id GROUP BY holder_id) c JOIN users u ON u.id = c.id WHERE c.v > 0 ORDER BY c.v DESC, u.id LIMIT ?').all(limit);
-    mine = db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ? AND owner_id <> holder_id').get(me).v;
-    rank = db.prepare('SELECT COUNT(*) + 1 c FROM (SELECT SUM(value) v FROM fans WHERE holder_id IS NOT NULL AND owner_id <> holder_id GROUP BY holder_id) WHERE v > ?').get(mine).c;
+    top = db.prepare('SELECT u.id, u.name, u.avatar img, c.v FROM (SELECT holder_id id, SUM(value) v FROM fans WHERE holder_id IS NOT NULL GROUP BY holder_id) c JOIN users u ON u.id = c.id WHERE c.v > 0 ORDER BY c.v DESC, u.id LIMIT ?').all(limit);
+    mine = db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ?').get(me).v;
+    rank = db.prepare('SELECT COUNT(*) + 1 c FROM (SELECT SUM(value) v FROM fans WHERE holder_id IS NOT NULL GROUP BY holder_id) WHERE v > ?').get(mine).c;
   } else if (tab === 'music' || tab === 'smile') {
     const col = tab === 'music' ? 'music' : 'smiles';
     top = db.prepare(`SELECT id, name, avatar img, ${col} v FROM users WHERE ${col} > 0 ORDER BY ${col} DESC, id LIMIT ?`).all(limit);
     mine = self[col];
     rank = db.prepare(`SELECT COUNT(*) + 1 c FROM users WHERE ${col} > ?`).get(mine).c;
-  } else if (tab === 'kisses' && period !== 'all') {
-    const since = Date.now() - PERIOD_MS[period];
-    const cnt = db.prepare('SELECT user_id id, COUNT(*) v FROM kiss_events WHERE ts >= ? GROUP BY user_id');
-    top = db.prepare(`SELECT u.id, u.name, u.avatar img, c.v FROM (${cnt.source}) c JOIN users u ON u.id = c.id ORDER BY c.v DESC, u.id LIMIT ?`).all(since, limit);
-    mine = db.prepare('SELECT COUNT(*) v FROM kiss_events WHERE user_id = ? AND ts >= ?').get(me, since).v;
-    rank = db.prepare('SELECT COUNT(*) + 1 c FROM (SELECT COUNT(*) v FROM kiss_events WHERE ts >= ? GROUP BY user_id) WHERE v > ?').get(since, mine).c;
   } else {
     const col = { kisses: 'kisses', hearts: 'hearts', stars: 'stars' }[tab];     // ro'yxatdan olinadi, SQL'ga tashqi qiymat tushmaydi
     top = db.prepare(`SELECT id, name, avatar img, ${col} v FROM users WHERE ${col} > 0 ORDER BY ${col} DESC, id LIMIT ?`).all(limit);
@@ -259,7 +260,6 @@ const fanQ = {
   ensure: db.prepare('INSERT OR IGNORE INTO fans (owner_id, holder_id, value) VALUES (?, NULL, 1)'),
   set: db.prepare('UPDATE fans SET holder_id = ?, value = ?, paid = ? WHERE owner_id = ?')
 };
-// 💞 (collect) yig'indisiga faqat BOSHQALARNING muxlislari kiradi: o'z muxlisini qaytarib olsa (owner_id = holder_id) 💞 ga qo'shilmaydi.
 // Olish mumkinmi: o'zida turgan muxlisni qayta olmaydi; o'zingizni (hech kim olmagan) birinchi marta ololmaysiz
 function canTake(f, ownerId, me) {
   if (f.holder_id === me) return false;
@@ -278,12 +278,18 @@ function fanState(ownerId, me) {
     canTake: canTake(f, ownerId, me)
   };
 }
+// Davrli reytinglar uchun voqealar (o'pishlar kiss_events da)
+db.exec(`CREATE TABLE IF NOT EXISTS score_events (user_id INTEGER NOT NULL, kind TEXT NOT NULL, amount INTEGER NOT NULL, ts INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_score_ts ON score_events(kind, ts, user_id);`);
+if (!db.prepare('PRAGMA table_info(fans)').all().some(c => c.name === 'taken_at')) db.exec('ALTER TABLE fans ADD COLUMN taken_at INTEGER NOT NULL DEFAULT 0');
+const addEvent = db.prepare('INSERT INTO score_events (user_id, kind, amount, ts) VALUES (?,?,?,?)');
 // Yurak sarflanadi va boshqa o'yinchining jamiga (col: 'music' yoki 'smiles') qo'shiladi. col faqat ro'yxatdan olinadi.
 const spendFor = db.transaction((me, to, amount, col) => {
   const u = q.get.get(me);
   if (!u || u.hearts < amount) return false;
   q.setHearts.run(u.hearts - amount, me);
   db.prepare(`UPDATE users SET ${col} = ${col} + ? WHERE id = ?`).run(amount, to);
+  addEvent.run(to, col === 'music' ? 'music' : 'smile', amount, Date.now());
   return true;
 });
 function targetOk(me, to) { return Number.isFinite(to) && to !== me && !!q.get.get(to); }
@@ -292,6 +298,7 @@ app.post('/api/music', auth, (req, res) => {
   const me = req.tg.id, price = Math.floor(Number(req.body && req.body.price));
   if (!q.get.get(me) || ![5, 9].includes(price)) return res.status(400).json({ error: 'bad request' });
   if (!spendFor(me, me, price, 'music')) return res.status(400).json({ error: 'no_hearts', state: state(me) });
+  tables.paid(me, 'music');
   res.json({ ok: true, state: state(me) });
 });
 // Smayl: avval yurakka paket sotib olinadi, keyin har yuborishda smayl balansidan yechiladi
@@ -307,18 +314,13 @@ app.post('/api/smile-buy', auth, (req, res) => {
 app.post('/api/smile-spend', auth, (req, res) => {
   const me = req.tg.id, n = Number(req.body && req.body.n);
   if (!q.get.get(me) || ![1, 2, 3].includes(n)) return res.status(400).json({ error: 'bad request' });
-  // Stiker (o'z simayl) yuborilganda ham yuboruvchining smiles hisobi oshadi (profil va reytingga tushadi)
-  const spent = db.transaction(() => {
-    if (!spendSmile.run(n, me, n).changes) return false;
-    db.prepare('UPDATE users SET smiles = smiles + 1 WHERE id = ?').run(me);
-    return true;
-  })();
-  if (!spent) return res.status(400).json({ error: 'no_smiles', state: state(me) });
+  if (!spendSmile.run(n, me, n).changes) return res.status(400).json({ error: 'no_smiles', state: state(me) });
   res.json({ ok: true, state: state(me) });
 });
 const sendSmile = db.transaction((me, to) => {
   if (!spendSmile.run(1, me, 1).changes) return false;
-  db.prepare('UPDATE users SET smiles = smiles + 1 WHERE id = ?').run(me);   // smayl yuborgan odamning o'ziga yoziladi
+  db.prepare('UPDATE users SET smiles = smiles + 1 WHERE id = ?').run(to);
+  addEvent.run(to, 'smile', 1, Date.now());
   return true;
 });
 app.post('/api/smile', auth, (req, res) => {
@@ -327,38 +329,45 @@ app.post('/api/smile', auth, (req, res) => {
   if (!sendSmile(me, to)) return res.status(400).json({ error: 'no_smiles', state: state(me) });
   res.json({ ok: true, state: state(me) });
 });
-// Lab sovg'asi: narxini server yechadi, qabul qiluvchiga o'pish va 1 ⭐ yoziladi (referal mukofotini ishga tushirmaydi)
+// Lab sovg'asi: narxini server yechadi, qabul qiluvchiga o'pish yoziladi (⭐ va referalga kirmaydi)
 const LIP_GIFTS = { png_lipsheart: 8, png_kisspink: 2, png_kissglossy: 2 };
-db.exec(`CREATE TABLE IF NOT EXISTS lip_pending (pid INTEGER PRIMARY KEY AUTOINCREMENT, from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, ts INTEGER NOT NULL);`);
-// To'lov darhol yechiladi va "kutilayotgan o'pich" yoziladi; o'pishning o'zi sovg'a yuzga tushganda hisoblanadi
-const lipGift = db.transaction((me, to, price) => {
+// Pul darhol yechiladi, o'pish esa sovg'a yuzga tushganda yoziladi.
+// Kutayotgan o'pish bazada turadi: server o'chib yonsa ham yo'qolmaydi
+const LAND_MS = 8000;
+db.exec('CREATE TABLE IF NOT EXISTS pending_kisses (pid INTEGER PRIMARY KEY AUTOINCREMENT, from_id INTEGER NOT NULL, to_id INTEGER NOT NULL)');
+const pendGet = db.prepare('SELECT * FROM pending_kisses WHERE pid = ?');
+const pendAdd = db.prepare('INSERT INTO pending_kisses (from_id, to_id) VALUES (?, ?)');
+const pendDel = db.prepare('DELETE FROM pending_kisses WHERE pid = ?');
+
+// Yurak yechish va navbatga yozish birga bajariladi
+const buyKiss = db.transaction((me, to, price) => {
   if (!spend.run(price, me, price).changes) return null;
-  return Number(db.prepare('INSERT INTO lip_pending (from_id, to_id, ts) VALUES (?,?,?)').run(me, to, Date.now()).lastInsertRowid);
+  return Number(pendAdd.run(me, to).lastInsertRowid);
 });
+// Navbatdan o'chirish va o'pishni yozish ham birga: ikki marta yozilmaydi
+const takeKiss = db.transaction(pid => {
+  const p = pendGet.get(pid);
+  if (!p) return null;
+  pendDel.run(pid);
+  q.kiss.run(p.to_id); q.kissEv.run(p.to_id, Date.now());
+  return p.to_id;
+});
+function landKiss(pid) {
+  const to = takeKiss(pid);
+  if (to !== null) tables.refreshKisses(to);
+}
 app.post('/api/gift-kiss', auth, (req, res) => {
   const me = req.tg.id, to = Math.floor(Number(req.body && req.body.to)), price = LIP_GIFTS[req.body && req.body.gift];
   if (!price || !q.get.get(me) || !targetOk(me, to)) return res.status(400).json({ error: 'bad request' });
-  const pid = lipGift(me, to, price);
-  if (!pid) return res.status(400).json({ error: 'no_hearts', state: state(me) });
+  const pid = buyKiss(me, to, price);
+  if (pid === null) return res.status(400).json({ error: 'no_hearts', state: state(me) });
+  setTimeout(() => landKiss(pid), LAND_MS);
+  tables.paid(me, 'lip:' + to + ':' + req.body.gift);
   res.json({ ok: true, pid, state: state(me) });
 });
-// Yuzga tushmagan (eskirgan) kutilayotgan o'pichlarni tozalash: 1 soatdan eski yozuvlar o'chiriladi
-const purgeLip = db.prepare('DELETE FROM lip_pending WHERE ts < ?');
-purgeLip.run(Date.now() - 3600 * 1000);
-setInterval(() => purgeLip.run(Date.now() - 3600 * 1000), 10 * 60 * 1000).unref();
-// Sovg'a yuzga tushganda: faqat o'sha sovg'ani yuborgan odam, har bir to'lov uchun bir marta o'pish yoziladi
-const lipLand = db.transaction((me, pid) => {
-  const row = db.prepare('SELECT to_id FROM lip_pending WHERE pid = ? AND from_id = ?').get(pid, me);
-  if (!row) return false;
-  db.prepare('DELETE FROM lip_pending WHERE pid = ?').run(pid);
-  q.kiss.run(row.to_id); q.kissEv.run(row.to_id, Date.now()); q.addStars.run(1, row.to_id);
-  return row.to_id;
-});
 app.post('/api/gift-kiss-land', auth, (req, res) => {
-  const me = req.tg.id, pid = Math.floor(Number(req.body && req.body.pid));
-  const to = pid > 0 && lipLand(me, pid);
-  if (!to) return res.status(400).json({ error: 'bad request' });
-  tablesApi.refreshKisses(to);
+  const me = req.tg.id, pid = Number(req.body && req.body.pid), p = Number.isSafeInteger(pid) && pendGet.get(pid);
+  if (p && p.from_id === me) landKiss(pid);
   res.json({ ok: true, state: state(me) });
 });
 const takeFan = db.transaction((ownerId, me) => {
@@ -370,7 +379,9 @@ const takeFan = db.transaction((ownerId, me) => {
   const cost = f.value;
   if (u.hearts < cost) return { ok: false, reason: 'no_hearts' };
   q.setHearts.run(u.hearts - cost, me);
-  fanQ.set.run(me, f.value + 1, cost, ownerId);   // olgan odamning jamiga cost qo'shiladi; oldingi egasi o'sha miqdorni yo'qotadi (jami hisobdan)
+  fanQ.set.run(me, f.value + 1, cost, ownerId);
+  db.prepare('UPDATE fans SET taken_at = ? WHERE owner_id = ?').run(Date.now(), ownerId);
+  addEvent.run(ownerId, 'likes', 1, Date.now());   // olgan odamning jamiga cost qo'shiladi; oldingi egasi o'sha miqdorni yo'qotadi (jami hisobdan)
   return { ok: true, cost };
 });
 app.post('/api/fan', auth, (req, res) => {
@@ -394,19 +405,36 @@ app.post('/api/player', auth, (req, res) => {
   const me = req.tg.id, id = Math.floor(Number(req.body && req.body.id));
   const u = q.get.get(id);
   if (!u) return res.status(404).json({ error: 'no target' });
-  const collect = db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ? AND owner_id <> holder_id').get(id).v;
-  const collectRank = db.prepare('SELECT COUNT(*) + 1 c FROM (SELECT SUM(value) v FROM fans WHERE holder_id IS NOT NULL AND owner_id <> holder_id GROUP BY holder_id) WHERE v > ?').get(collect).c;
-  fanQ.ensure.run(id);
-  const fv = fanQ.get.get(id).value;
-  const likesRank = db.prepare('SELECT COUNT(*) + 1 c FROM fans WHERE holder_id IS NOT NULL AND value > ?').get(fv).c;   // "likes" reytingi bilan bir xil
+  const collect = db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ?').get(id).v;
+  const collectRank = db.prepare('SELECT COUNT(*) + 1 c FROM (SELECT SUM(value) v FROM fans WHERE holder_id IS NOT NULL GROUP BY holder_id) WHERE v > ?').get(collect).c;
+  // ❤️ (muxlis qiymati) reytingidagi o'rni: /api/board 'likes' bilan bir xil formula
+  const lf = db.prepare('SELECT value - 1 v FROM fans WHERE owner_id = ? AND holder_id IS NOT NULL AND value > 1').get(id);
+  const likesRank = lf ? db.prepare('SELECT COUNT(*) + 1 c FROM fans WHERE holder_id IS NOT NULL AND value - 1 > ?').get(lf.v).c : 0;
   res.json({
-    id, kisses: u.kisses, likesRank,
+    giftsTotal: u.gifts_total || 0, likesRank,
+    id, kisses: u.kisses, kissRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE kisses > ?').get(u.kisses).c,
     music: u.music || 0, musicRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE music > ?').get(u.music || 0).c,
-    kissRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE kisses > ?').get(u.kisses || 0).c,
     smiles: u.smiles || 0, smileRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE smiles > ?').get(u.smiles || 0).c,
-    giftsTotal: giftsTotalOf(id), collect, collectRank,
+    collect, collectRank,
     fan: fanState(id, me)
   });
+});
+
+// ---------- Shishalar: Yashil tekin, qolganlari bir marta sotib olinadi ----------
+const BOTTLE_PRICE = 5, BOTTLES = ['kema', 'foil', 'toj', 'konyak', 'shampan2027', 'milk', 'lemonade', 'sprite', 'vip', 'baby', 'jack', 'cola'];
+db.exec('CREATE TABLE IF NOT EXISTS bottles (user_id INTEGER NOT NULL, bottle TEXT NOT NULL, PRIMARY KEY (user_id, bottle))');
+const bottlePrice = b => b === 'shampan2027' ? 3 : BOTTLE_PRICE;
+const buyBottle = db.transaction((me, bottle) => {
+  if (db.prepare('SELECT 1 FROM bottles WHERE user_id = ? AND bottle = ?').get(me, bottle)) return true;   // olingan: qayta pul yechilmaydi
+  if (!spend.run(bottlePrice(bottle), me, bottlePrice(bottle)).changes) return false;
+  db.prepare('INSERT INTO bottles (user_id, bottle) VALUES (?, ?)').run(me, bottle);
+  return true;
+});
+app.post('/api/bottle', auth, (req, res) => {
+  const me = req.tg.id, bottle = req.body && req.body.id;
+  if (!q.get.get(me) || !BOTTLES.includes(bottle)) return res.status(400).json({ error: 'bad request' });
+  if (!buyBottle(me, bottle)) return res.status(400).json({ error: 'no_hearts', state: state(me) });
+  res.json({ ok: true, state: state(me) });
 });
 
 // ---------- Lider paneli ----------
@@ -417,6 +445,16 @@ app.post('/api/report', auth, (req, res) => {
   res.json({ ok: true });
 });
 const nameOf = id => (q.get.get(id) || {}).name || 'ID ' + id;
+// Admin so'ragan yurak Bosh lider tasdiqlaguncha shu yerda kutadi
+db.exec('CREATE TABLE IF NOT EXISTS heart_requests (rid INTEGER PRIMARY KEY AUTOINCREMENT, by_id INTEGER NOT NULL, target_id INTEGER NOT NULL, delta INTEGER NOT NULL, ts INTEGER NOT NULL)');
+// So'rov bir marta hal qilinadi: o'chirish va yurak yozish birga bajariladi
+const decideHearts = db.transaction((rid, approve) => {
+  const r = db.prepare('SELECT * FROM heart_requests WHERE rid = ?').get(rid);
+  if (!r) return null;
+  db.prepare('DELETE FROM heart_requests WHERE rid = ?').run(rid);
+  if (approve) q.addHearts.run(r.delta, r.target_id);
+  return r;
+});
 app.post('/api/admin', auth, (req, res) => {
   const me = req.tg.id, role = roleOf(me), b = req.body || {};
   if (role === 'user') return res.status(403).json({ error: 'forbidden' });
@@ -424,8 +462,6 @@ app.post('/api/admin', auth, (req, res) => {
   const validId = Number.isSafeInteger(id) && id > 0;
   const deny = (code, error) => res.status(code).json({ error });
   const log = text => db.prepare('INSERT INTO admin_log (ts, by_id, text) VALUES (?,?,?)').run(Date.now(), me, text);
-  // 24 soat ichida javob berilmagan so'rovlar bekor bo'ladi
-  db.prepare('DELETE FROM heart_requests WHERE ts < ?').run(Date.now() - DAY);
   let pending = false;
   if (b.action === 'hearts') {
     const u = validId && q.get.get(id), d = Math.trunc(Number(b.delta));
@@ -440,14 +476,10 @@ app.post('/api/admin', auth, (req, res) => {
     }
   } else if (b.action === 'approveHearts' || b.action === 'rejectHearts') {
     if (role !== 'super') return deny(403, 'forbidden');
-    const r = db.prepare('SELECT * FROM heart_requests WHERE rid = ?').get(Math.floor(Number(b.rid)) || 0);
-    if (!r) return deny(404, 'not found');
     const ok = b.action === 'approveHearts';
-    db.transaction(() => {
-      db.prepare('DELETE FROM heart_requests WHERE rid = ?').run(r.rid);
-      if (ok) q.addHearts.run(r.delta, r.target_id);
-    })();
-    log(`${nameOf(r.target_id)}: +${r.delta} ❤️ ${ok ? '✅ tasdiqlandi' : '❌ rad etildi'} (so'ragan: ${nameOf(r.by_id)})`);
+    const r = decideHearts(Math.floor(Number(b.rid)) || 0, ok);
+    if (!r) return deny(404, 'no request');
+    log(`${nameOf(r.target_id)}: +${r.delta} ❤️ ${ok ? 'tasdiqlandi' : 'rad etildi'} (so'ragan: ${nameOf(r.by_id)})`);
   } else if (b.action === 'ban' || b.action === 'unban') {
     // Bosh liderni hech kim, liderlarni faqat Bosh lider bloklaydi
     if (!validId || id === me || id === ADMIN_ID || (role !== 'super' && roleOf(id) !== 'user')) return deny(403, 'forbidden');
@@ -456,11 +488,8 @@ app.post('/api/admin', auth, (req, res) => {
   } else if (b.action === 'addAdmin' || b.action === 'removeAdmin') {
     if (role !== 'super' || !validId || id === ADMIN_ID) return deny(403, 'forbidden');
     if (b.action === 'addAdmin') { db.prepare('INSERT OR IGNORE INTO admins (id) VALUES (?)').run(id); db.prepare('DELETE FROM bans WHERE id = ?').run(id); }
-    else {
-      db.prepare('DELETE FROM admins WHERE id = ?').run(id);
-      db.prepare('DELETE FROM heart_requests WHERE by_id = ?').run(id);
-    }
-    log(`${nameOf(id)}: ${b.action === 'addAdmin' ? 'admin qilindi' : 'adminlikdan olindi'}`);
+    else db.prepare('DELETE FROM admins WHERE id = ?').run(id);
+    log(`${nameOf(id)}: ${b.action === 'addAdmin' ? 'lider qilindi' : 'liderlikdan olindi'}`);
   } else if (b.action === 'closeReport') {
     db.prepare('DELETE FROM reports WHERE rid = ?').run(Math.floor(Number(b.rid)) || 0);
   } else if (b.action !== 'list') return deny(400, 'bad request');
@@ -468,12 +497,69 @@ app.post('/api/admin', auth, (req, res) => {
     role: roleOf(me),
     superId: ADMIN_ID,
     pending,
-    requests: role === 'super' ? db.prepare('SELECT * FROM heart_requests ORDER BY ts DESC').all().map(r => ({ rid: r.rid, name: nameOf(r.target_id), by: nameOf(r.by_id), delta: r.delta })) : [],
+    requests: role === 'super' ? db.prepare('SELECT * FROM heart_requests ORDER BY ts').all().map(r => ({ rid: r.rid, id: r.target_id, name: nameOf(r.target_id), by: nameOf(r.by_id), delta: r.delta })) : [],
     admins: db.prepare('SELECT id FROM admins').all().map(r => r.id),
     bans: db.prepare('SELECT id FROM bans').all().map(r => ({ id: r.id, name: nameOf(r.id) })),
     reports: db.prepare('SELECT * FROM reports ORDER BY ts DESC LIMIT 100').all().map(r => ({ rid: r.rid, id: r.target_id, name: nameOf(r.target_id), by: nameOf(r.reporter_id), kind: r.kind, t: r.ts })),
     log: db.prepare('SELECT * FROM admin_log ORDER BY ts DESC LIMIT 60').all().map(r => ({ t: r.ts, by: nameOf(r.by_id), role: roleOf(r.by_id), text: r.text }))
   });
+});
+
+// ---------- To'lov: yurak sotib olish (Telegram Payments) ----------
+// PAYMENT_PROVIDER_TOKEN bor bo'lsa: so'mda (Click/Payme, BotFather orqali), bo'lmasa: Telegram Stars (XTR).
+// Narx faqat shu yerda (serverda) belgilanadi; klient faqat nechta yurak olishni aytadi.
+const PROVIDER_TOKEN = env.PAYMENT_PROVIDER_TOKEN || '';
+const CURRENCY = env.PAYMENT_CURRENCY || (PROVIDER_TOKEN ? 'UZS' : 'XTR');
+const STAR_SOM = Number(env.STAR_SOM) || 300;          // 1 ⭐ taxminan necha so'm (Stars rejimida narx shundan hisoblanadi)
+const WEBHOOK_SECRET = env.WEBHOOK_SECRET || '';
+const PACKS_SOM = { 1000: 12000, 10000: 120000, 30000: 360000, 50000: 600000, 70000: 840000, 100000: 1200000 };   // klientdagi HSHOP_PACKS bilan bir xil
+// Telegram'ga yuboriladigan summa: UZS da tiyin (so'm * 100), XTR da yulduz soni
+const amountFor = hearts => CURRENCY === 'XTR' ? Math.max(1, Math.round(PACKS_SOM[hearts] / STAR_SOM)) : PACKS_SOM[hearts] * 100;
+db.exec(`CREATE TABLE IF NOT EXISTS payments (charge_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, hearts INTEGER NOT NULL, amount INTEGER NOT NULL, currency TEXT NOT NULL, ts INTEGER NOT NULL);`);
+const tgApi = async (method, body) => {
+  const r = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return r.json();
+};
+// payload: "<foydalanuvchi id>:<yurak soni>" — to'lov kelganda ikkalasi ham qayta tekshiriladi
+const parsePayload = p => { const m = /^(\d{1,15}):(\d{1,7})$/.exec(String(p || '')); return m ? { uid: Number(m[1]), hearts: Number(m[2]) } : null; };
+const creditPayment = db.transaction((chargeId, uid, hearts, amount, currency) => {
+  if (!db.prepare('INSERT OR IGNORE INTO payments (charge_id,user_id,hearts,amount,currency,ts) VALUES (?,?,?,?,?,?)').run(chargeId, uid, hearts, amount, currency, Date.now()).changes) return false;   // takroriy xabar — ikki marta yurak berilmaydi
+  q.addHearts.run(hearts, uid);
+  return true;
+});
+app.post('/api/invoice', auth, async (req, res) => {
+  try {
+    const id = req.tg.id, hearts = Math.floor(Number(req.body && req.body.hearts));
+    if (!PACKS_SOM[hearts] || !q.get.get(id)) return res.status(400).json({ error: 'bad request' });
+    if (!BOT_TOKEN || (CURRENCY !== 'XTR' && !PROVIDER_TOKEN)) return res.status(503).json({ error: 'payments_off' });
+    const j = await tgApi('createInvoiceLink', {
+      title: `${hearts} ❤️`, description: `Spinuz the Bottle: ${hearts} ta yurak`,
+      payload: `${id}:${hearts}`, provider_token: CURRENCY === 'XTR' ? '' : PROVIDER_TOKEN, currency: CURRENCY,
+      prices: [{ label: `${hearts} ❤️`, amount: amountFor(hearts) }]
+    });
+    if (!j.ok) { console.error('createInvoiceLink:', j.description); return res.status(502).json({ error: 'invoice_failed' }); }
+    res.json({ link: j.result });
+  } catch (e) { console.error(e); res.status(502).json({ error: 'invoice_failed' }); }
+});
+// Telegram shu manzilga yangilanishlarni yuboradi (setWebhook, quyida README'da)
+app.post('/tg-webhook', async (req, res) => {
+  if (!WEBHOOK_SECRET || req.get('X-Telegram-Bot-Api-Secret-Token') !== WEBHOOK_SECRET) return res.sendStatus(403);
+  res.sendStatus(200);   // Telegram'ga darhol javob; qolganini orqada bajaramiz
+  try {
+    const u = req.body || {}, pc = u.pre_checkout_query, sp = u.message && u.message.successful_payment;
+    const valid = (payload, from, amount, currency) => {
+      const p = parsePayload(payload);
+      return p && PACKS_SOM[p.hearts] && p.uid === from && currency === CURRENCY && amount === amountFor(p.hearts) && q.get.get(p.uid) && !isBanned(p.uid) ? p : null;
+    };
+    if (pc) {
+      const ok = !!valid(pc.invoice_payload, pc.from && pc.from.id, pc.total_amount, pc.currency);
+      await tgApi('answerPreCheckoutQuery', ok ? { pre_checkout_query_id: pc.id, ok: true } : { pre_checkout_query_id: pc.id, ok: false, error_message: "To'lovni tekshirib bo'lmadi. Qayta urinib ko'ring." });
+    } else if (sp) {
+      const from = u.message.from && u.message.from.id, p = valid(sp.invoice_payload, from, sp.total_amount, sp.currency);
+      if (p) creditPayment(sp.telegram_payment_charge_id, p.uid, p.hearts, sp.total_amount, sp.currency);
+      else console.error('Noto\'g\'ri to\'lov xabari:', JSON.stringify(sp));   // pul yechilgan bo'lishi mumkin — qo'lda tekshiring
+    }
+  } catch (e) { console.error('webhook:', e); }
 });
 
 app.get('/botlink', (_, res) => res.json({ link: BOT_USERNAME ? `https://t.me/${BOT_USERNAME}${APP_SHORT_NAME ? '/' + APP_SHORT_NAME : ''}` : '' }));
@@ -485,5 +571,7 @@ else app.get(['/', '/index.html'], (_, res) => res.sendFile(path.join(__dirname,
 app.use((err, req, res, next) => { console.error(err); res.status(err.status || 500).json({ error: 'server_error' }); });
 const server = app.listen(PORT, () => console.log(`Server tayyor: http://localhost:${PORT}`));
 const verifyActive = d => { const u = verifyInitData(d); return u && !isBanned(u.id) ? u : null; };
-const tablesApi = require('./tables')({ server, verifyInitData: verifyActive, DEV_MODE, db, q, ensureUser, awardKiss, state, DAY });
+const tables = require('./tables')({ server, verifyInitData: verifyActive, DEV_MODE: false, db, q, ensureUser, awardKiss, state, DAY });
 
+// O'chib qolgan paytda kutib qolgan o'pishlar yoziladi
+for (const r of db.prepare('SELECT pid FROM pending_kisses').all()) landKiss(r.pid);
