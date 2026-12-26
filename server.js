@@ -105,6 +105,7 @@ function state(id) {
     rank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE stars > ?').get(u.stars).c,
     invited: q.invited.get(id).c, earned: q.earned.get(id).s,
     bottles: db.prepare('SELECT bottle FROM bottles WHERE user_id = ?').all(id).map(r => r.bottle),
+    streak: streakOf(u),
     link: linkFor(id), dailyReadyAt: u.daily_at ? u.daily_at + DAY : 0,
     music: u.music || 0, smiles: u.smiles || 0, giftsTotal: u.gifts_total || 0,
     kissRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE kisses > ?').get(u.kisses).c,
@@ -420,8 +421,28 @@ app.post('/api/player', auth, (req, res) => {
   });
 });
 
+// ---------- 5 kunlik kirish bonusi: 1,2,3,4,5 ❤️. Bir kun o'tkazib yuborilsa 1-kundan boshlanadi ----------
+for (const col of ['streak_n', 'streak_at']) if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 0`);
+function streakOf(u) {
+  const today = periodStart('day');
+  if (u.streak_at >= today) return { day: u.streak_n, claimed: true };
+  return { day: u.streak_at >= today - DAY ? Math.min(5, u.streak_n + 1) : 1, claimed: false };
+}
+const claimStreak = db.transaction(id => {
+  const s = streakOf(q.get.get(id));
+  if (s.claimed) return 0;
+  db.prepare('UPDATE users SET hearts = hearts + ?, streak_n = ?, streak_at = ? WHERE id = ?').run(s.day, s.day, Date.now(), id);
+  return s.day;
+});
+app.post('/api/streak', auth, (req, res) => {
+  const id = req.tg.id;
+  if (!q.get.get(id)) return res.status(404).json({ error: 'no user' });
+  const got = claimStreak(id);
+  res.json({ ok: got > 0, got, state: state(id) });
+});
+
 // ---------- Shishalar: Yashil tekin, qolganlari bir marta sotib olinadi ----------
-const BOTTLE_PRICE = 5, BOTTLES = ['kema', 'foil', 'toj', 'konyak', 'shampan2027', 'milk', 'lemonade', 'sprite', 'vip', 'baby', 'jack', 'cola'];
+const BOTTLE_PRICE = 5, BOTTLES = ['kema', 'foil', 'toj', 'konyak', 'shampan2027', 'milk', 'lemonade', 'sprite', 'vip', 'baby', 'jack', 'cola', 'safir'];
 db.exec('CREATE TABLE IF NOT EXISTS bottles (user_id INTEGER NOT NULL, bottle TEXT NOT NULL, PRIMARY KEY (user_id, bottle))');
 const bottlePrice = b => b === 'shampan2027' ? 3 : BOTTLE_PRICE;
 const buyBottle = db.transaction((me, bottle) => {
@@ -566,6 +587,7 @@ app.get('/botlink', (_, res) => res.json({ link: BOT_USERNAME ? `https://t.me/${
 app.get('/health', (_, res) => res.send('ok'));
 // O'yin fayli: public/index.html bo'lsa o'sha, bo'lmasa repozitoriy ildizidagi index.html beriladi
 const hasPublic = require('fs').existsSync(path.join(__dirname, 'public', 'index.html'));
+app.use('/ramkalar', express.static(path.join(__dirname, hasPublic ? 'public/ramkalar' : 'ramkalar'), { maxAge: '7d' }));
 if (hasPublic) app.use(express.static(path.join(__dirname, 'public')));
 else app.get(['/', '/index.html'], (_, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.use((err, req, res, next) => { console.error(err); res.status(err.status || 500).json({ error: 'server_error' }); });
