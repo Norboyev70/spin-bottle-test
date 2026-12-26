@@ -3569,6 +3569,16 @@
                 feed.appendChild(mrow);
                 return;
             }
+            // Bir odam ketma-ket bosgan smaylar bitta qatorga chapdan o'ngga teriladi; orada boshqa xabar chiqsa, yangidan boshlanadi
+            const stkKey = msg.sticker && !msg.reply ? msg.name + '|' + msg.img : '';
+            const makeSticker = () => {
+                const si = document.createElement('img'); si.src = msg.sticker; si.alt = ''; if (msg.anim) si.className = 'chat-ges-' + msg.anim;
+                si.style.cssText = 'width:56px;height:56px;display:block';
+                return si;
+            };
+            const last = feed.lastElementChild;
+            if (stkKey && last && last.dataset.stk === stkKey) { last.querySelector('.stk-list').appendChild(makeSticker()); return; }
+
             const row = document.createElement('div');
             row.className = 'chat-row' + (replyMsg && currentTab === 'general' && msg.name === replyMsg.name && msg.text === replyMsg.text ? ' reply-hit' : '');
 
@@ -3592,12 +3602,15 @@
                 q.appendChild(document.createTextNode(' ' + (msg.reply.text.length > 60 ? msg.reply.text.slice(0, 60) + '…' : msg.reply.text)));
                 bubble.appendChild(q);
             }
-            bubble.appendChild(sender);
+            if (!msg.sticker) bubble.appendChild(sender);
             // textContent — XSS (HTML kiritish) xavfidan himoya
             if (msg.sticker) {   // simpatiya rasmi (bosilgan o'sha rasm chatda ko'rinadi)
-                const si = document.createElement('img'); si.src = msg.sticker; si.alt = ''; if (msg.anim) si.className = 'chat-ges-' + msg.anim;
-                si.style.cssText = 'width:64px;height:64px;vertical-align:middle;display:block;margin-top:2px';
-                bubble.appendChild(si);
+                const list = document.createElement('div');
+                list.className = 'stk-list';
+                list.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px';
+                list.appendChild(makeSticker());
+                bubble.appendChild(list);
+                row.dataset.stk = stkKey;
                 bubble.style.cssText = 'background:transparent;box-shadow:none;padding:0 4px';   // simail — faqat rasm, bubble va tarjima yozuvisiz
             } else bubble.appendChild(document.createTextNode(' ' + msg.text));
             if (!msg.sticker) {
