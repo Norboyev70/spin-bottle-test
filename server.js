@@ -587,7 +587,23 @@ app.get('/botlink', (_, res) => res.json({ link: BOT_USERNAME ? `https://t.me/${
 app.get('/health', (_, res) => res.send('ok'));
 // O'yin fayli: public/index.html bo'lsa o'sha, bo'lmasa repozitoriy ildizidagi index.html beriladi
 const hasPublic = require('fs').existsSync(path.join(__dirname, 'public', 'index.html'));
-app.use('/ramkalar', express.static(path.join(__dirname, hasPublic ? 'public/ramkalar' : 'ramkalar'), { maxAge: '7d' }));
+// Ramka rasmlari: ramkalar/, public/ramkalar/ yoki loyiha ildizidan topiladi (katta-kichik harf farqi yo'q)
+const FRAME_DIRS = ['ramkalar', 'public/ramkalar', '.', 'public'].map(d => path.join(__dirname, d));
+function findFrame(file) {
+  if (!/^[\w-]+\.webp$/i.test(file)) return null;
+  const want = file.toLowerCase();
+  for (const dir of FRAME_DIRS) {
+    let names; try { names = require('fs').readdirSync(dir); } catch { continue; }
+    const hit = names.find(n => n.toLowerCase() === want);
+    if (hit) return path.join(dir, hit);
+  }
+  return null;
+}
+app.get('/ramkalar/:file', (req, res) => {
+  const found = findFrame(req.params.file);
+  if (!found) { console.warn('Ramka rasmi topilmadi:', req.params.file); return res.sendStatus(404); }
+  res.sendFile(found, { maxAge: '7d' });
+});
 if (hasPublic) app.use(express.static(path.join(__dirname, 'public')));
 else app.get(['/', '/index.html'], (_, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.use((err, req, res, next) => { console.error(err); res.status(err.status || 500).json({ error: 'server_error' }); });
