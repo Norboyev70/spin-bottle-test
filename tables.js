@@ -2,7 +2,7 @@
 // Stollar: o'rindiqlar, navbat, shisha, tanlovlar, chat, sovg'alar va stol almashtirish (WebSocket, /ws)
 const { WebSocketServer } = require('ws');
 
-module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q, ensureUser, awardKiss }) {
+module.exports = function setupTables({ server, verifyInitData, db, q, ensureUser, awardKiss }) {
   const SEATS = 12;
   const TABLES = 100;        // stol raqamlari: 1..100
   const validTable = n => Number.isInteger(n) && n >= 1 && n <= TABLES;
@@ -11,6 +11,57 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
   const CHOOSE_MS = 10000;   // ikkala o'yinchi uchun BITTA umumiy vaqt
   const RESULT_MS = 2800;    // natija ko'rsatilgach keyingi navbat
   const GIFT_TTL = 15 * 60 * 1000;
+  // Sovg'a narxlari. Tartibi index.html dagi giftList bilan bir xil bo'lishi SHART (k = tartib raqami)
+  const GIFTS = [
+    ['png_chest', 100], ['png_crown', 60], ['png_crownjewel', 60], ['👑', 50], ['png_piano', 50], ['png_gemheart', 45],
+    ['png_vip', 40], ['png_earrings', 30], ['💍', 25], ['png_mask', 25], ['🏎️', 20], ['png_ushanka', 20],
+    ['png_harp', 20], ['💎', 15], ['png_jester', 15], ['png_heels', 15], ['🎩', 12], ['png_straw', 12],
+    ['png_sunglasses', 12], ['png_musichat', 12], ['🧸', 10], ['png_drum', 10], ['🎂', 9], ['🍾', 8],
+    ['png_musicnotes', 8], ['🎸', 7], ['🦄', 6], ['png_bow_pinkpair', 6], ['png_bow_red', 6], ['png_maracas', 6],
+    ['🍫', 5], ['png_bouquet', 5], ['🥂', 5], ['🎧', 5], ['png_bow_pink', 5], ['png_bow_blue', 5],
+    ['png_heartbow', 5], ['🍰', 4], ['png_lovecard', 4], ['🌹', 3], ['💐', 3], ['🎓', 3],
+    ['🧢', 3], ['🦋', 3], ['🍷', 3], ['png_latte', 3], ['png_rose', 3], ['png_flowercocktail', 3],
+    ['🍦', 2], ['png_cocktail', 2], ['🏆', 2], ['🎈', 2], ['🍕', 2], ['🍔', 2],
+    ['🐧', 2], ['🌷', 2], ['png_cola', 2], ['png_tomato', 2], ['png_iloveyou', 2], ['🍓', 1],
+    ['🍅', 1], ['🍒', 1], ['🍋', 1], ['🍩', 1], ['🍪', 1], ['🍺', 1],
+    ['🍸', 1], ['☕', 1], ['🍭', 1], ['🐥', 1], ['🌸', 1], ['⭐', 1],
+    ['🔥', 1], ['🎵', 1], ['png_lemonwater', 1], ['png_limeshot', 3], ['png_bunny', 10], ['png_grapecocktail', 4],
+    ['png_dollar', 50], ['png_brandy', 5], ['png_bosscap', 12], ['png_feather', 20], ['png_hookah', 15], ['png_icecrown', 60],
+    ['png_tophat', 12], ['png_pearlshell', 40], ['png_spartan', 25], ['png_orangecocktail', 4], ['png_poison', 4], ['png_musketeer', 12],
+    ['png_oscar', 35], ['png_pacifier', 3], ['png_coconut', 6], ['png_jackbox', 10], ['png_napoleon', 15], ['png_pickle', 2],
+    ['png_turban', 25], ['png_mic', 8], ['png_voodoo', 6], ['png_jam', 3], ['png_chili', 2], ['png_colander', 3],
+    ['png_genie', 30], ['png_oj', 2], ['png_coffeecup', 3], ['png_champagne', 5], ['png_beer', 2], ['png_martini', 4],
+    ['png_rose2', 3], ['png_earrbox', 25], ['png_lovepack', 5], ['png_iloveyou_btn', 8], ['png_maracas2', 10], ['png_pinkheartbow', 12],
+    ['png_heartglasses', 15], ['png_redheels2', 20], ['png_redheart', 30], ['png_drumpurple', 6], ['png_harpgold', 25], ['png_bucketnote', 10],
+    ['png_grandpiano', 50], ['png_notes3d', 8], ['png_coffeephoto', 3], ['png_vipchampagne', 30], ['png_cocktailstar', 8], ['png_fries', 3],
+    ['png_viplegbox', 15], ['png_clutch', 12], ['png_viproses', 20], ['png_hamburger', 3], ['png_candyheartcup', 4], ['png_vipgold', 50],
+    ['png_viplovering', 25], ['png_vipkalash', 35], ['png_blackring', 15], ['png_blackrose', 12], ['png_blackcrown', 35], ['png_fireheart', 10],
+    ['png_bandageheart', 2], ['png_heartred', 2], ['png_rolexblack', 40], ['png_goldsignet', 20], ['png_prankbox', 5], ['png_sparkhearts', 12],
+    ['png_glowrose', 20], ['png_cupidheart', 15], ['png_loveglow', 2], ['png_impcrown', 40], ['png_blackcrown2', 35], ['png_piratehat', 12],
+    ['png_rosehat', 15], ['png_lipsheart', 8], ['png_kisspink', 2], ['png_kissglossy', 2], ['png_fedora', 20], ['png_phone', 25],
+    ['png_watch', 40], ['png_sbcap', 10], ['png_cake', 15], ['png_mousemask', 25], ['png_studheels', 20], ['png_strawberry', 4],
+    ['png_aquagem', 30], ['png_goldcrown2', 40], ['png_crowncap', 10], ['png_luxtable', 50], ['png_tiara', 15], ['png_weddress', 30],
+    ['png_crystalheels', 25], ['png_rosebouquet2', 20], ['png_goldpistol', 35], ['png_tableflag', 10], ['png_piratehat2', 12], ['png_beret', 10],
+    ['png_salyut', 30], ['png_heartdevil', 10], ['png_brokenheart', 5], ['png_heartangel', 10], ['png_maroccantea', 3], ['png_dice', 1]
+  ];
+  // Lab sovg'alarining pulini /api/gift-kiss yechadi
+  const LIPS = ['png_lipsheart', 'png_kisspink', 'png_kissglossy'];
+  const pay = db.prepare('UPDATE users SET hearts = hearts - ? WHERE id = ? AND hearts >= ?');
+  const take = { kiss: db.prepare('UPDATE users SET b_kiss = b_kiss - 1 WHERE id = ? AND b_kiss > 0'),
+                 double: db.prepare('UPDATE users SET b_double = b_double - 1 WHERE id = ? AND b_double > 0') };
+  // Boost faqat zaxirada bo'lsa hisoblanadi va zaxiradan ayriladi
+  const useBoost = (id, b) => ({ kiss: b.kiss && take.kiss.run(id).changes === 1, double: b.double && take.double.run(id).changes === 1 });
+
+  // To'lov cheklari: server.js pul yechgach yozadi, stolga yuborilganda bir marta ishlatiladi
+  const receipts = new Map();   // "userId|nima" -> [muddati]
+  const fresh = key => (receipts.get(key) || []).filter(exp => exp > Date.now());
+  function paid(userId, what) { const key = userId + '|' + what; receipts.set(key, [...fresh(key), Date.now() + 60000]); }
+  function usePaid(userId, what) {
+    const key = userId + '|' + what, list = fresh(key);
+    if (!list.length) return false;
+    list.shift(); receipts.set(key, list);
+    return true;
+  }
 
   const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
   const online = new Map();      // userId -> conn
@@ -69,9 +120,9 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
     c.seat = rand(free); c.tableId = t.id; t.seats[c.seat] = c;
     send(c, { t: 'chat_hist', msgs: t.chat });
     castTable(t);
-    // Stolda qo'shiq ketayotgan bo'lsa (6 daqiqagacha), yangi kirganga o'sha joyidan qo'yib beriladi
+    // Qo'shiq hali tugamagan bo'lsa, yangi kirganga o'sha joyidan qo'yib beriladi (davomiylik noma'lum bo'lsa — 6 daqiqagacha)
     const s = t.music;
-    if (s && Date.now() - s.at < 6 * 60 * 1000) {
+    if (s && Date.now() - s.at < (s.dur ? (s.dur - 3) * 1000 : 6 * 60 * 1000)) {
       // Qo'ygan odam chiqib ketgan yoki qayta ulangan bo'lsa ham qo'shiq davom etadi
       const seatOf = id => (members(t).find(x => x.id === id) || {}).seat || null;
       send(c, Object.assign({}, s.m, { from: seatOf(s.by.id), by: s.by, to: seatOf(s.toId), start: Math.floor((Date.now() - s.at) / 1000) }));
@@ -159,7 +210,7 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
     clearTimeout(t.timer);
     const m = t.match; t.phase = 'result'; t.deadline = 0;
     if (!timedOut && m.c1 === 'kiss' && m.c2 === 'kiss') {
-      for (const [seat, b] of [[m.p1, m.b1], [m.p2, m.b2]]) { const c = t.seats[seat]; if (c) { awardKiss(c.id, gainOf(b)); } }
+      for (const [seat, b] of [[m.p1, m.b1], [m.p2, m.b2]]) { const c = t.seats[seat]; if (c) { awardKiss(c.id, gainOf(useBoost(c.id, b))); } }
       castStats(t);
     }
     const from = m.p1;
@@ -186,15 +237,42 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
     const t = tables.get(c.tableId); if (!t) return;
     const icon = String(msg.icon || '').slice(0, 24), k = Math.floor(Number(msg.k));
     if (!icon || !(k >= 0 && k < 500)) return;
-    const to = [...new Set((Array.isArray(msg.to) ? msg.to : []).map(Number))].filter(s => s !== c.seat && t.seats[s]).slice(0, 11);
+    let to = [...new Set((Array.isArray(msg.to) ? msg.to : []).map(Number))].filter(s => s !== c.seat && t.seats[s]).slice(0, 11);
     if (!to.length) return;
+    if (!GIFTS[k] || GIFTS[k][0] !== icon) return;
+    if (icon === 'png_dice') return onDice(c, t, to);
+    if (LIPS.includes(icon)) {
+      to = to.filter(s => usePaid(c.id, 'lip:' + t.seats[s].id + ':' + icon));
+      if (!to.length) return;
+    } else {
+      const total = GIFTS[k][1] * to.length;
+      if (!pay.run(total, c.id, total).changes) return send(c, { t: 'gift_fail' });
+    }
+    deliverGift(c, t, to, k, c);
+  }
+  function deliverGift(c, t, to, k, skip) {
+    const icon = GIFTS[k][0];
+    const addGift = db.prepare('UPDATE users SET gifts_total = gifts_total + 1 WHERE id = ?');
     for (const s of to) {
+      addGift.run(t.seats[s].id);
       const g = t.seats[s].session.gifts;
       if (g[icon] || Object.keys(g).length < 40) g[icon] = (g[icon] || 0) + 1;
     }
     giftFeed.unshift({ table: t.id, ts: Date.now(), from: { id: c.id, name: c.name, img: c.img }, icon });
     giftFeed.length = Math.min(giftFeed.length, 40);
-    cast(t, { t: 'gift', from: c.seat, to, k, icon }, c);
+    cast(t, { t: 'gift', from: c.seat, to, k, icon }, skip);
+  }
+  // Zar: 1 ❤️ (har bir qabul qiluvchi uchun), sovg'ani server tanlaydi — klient qimmatini o'zi tanlay olmaydi
+  const NO_DICE = ['png_dice', ...LIPS, '🎵', 'png_musichat', 'png_musicnotes', 'png_notes3d'];
+  const PREMIUM_ONLY = ['png_vip'];   // index.html dagi PREMIUM_ONLY bilan bir xil bo'lsin
+  function onDice(c, t, to) {
+    const u = db.prepare('SELECT is_premium FROM users WHERE id = ?').get(c.id);
+    const vip = (u && u.is_premium) || c.id === (Number(process.env.ADMIN_ID) || 8711342484) || db.prepare('SELECT 1 FROM admins WHERE id = ?').get(c.id);
+    const pool = GIFTS.map((g, n) => n).filter(n => !NO_DICE.includes(GIFTS[n][0]) && (vip || !PREMIUM_ONLY.includes(GIFTS[n][0])));
+    const total = GIFTS.find(g => g[0] === 'png_dice')[1] * to.length;
+    if (!pay.run(total, c.id, total).changes) return send(c, { t: 'gift_fail' });
+    // har bir qabul qiluvchiga boshqa sovg'a (takrorlanmaydi); yuborgan odam ham ko'radi
+    for (const s of to) deliverGift(c, t, [s], pool.splice(Math.floor(Math.random() * pool.length), 1)[0], null);
   }
   // Musiqa: stoldagi boshqa hamma o'yinchiga yuboriladi (yuborgan odamda o'zi ijro etiladi)
   function onMusic(c, msg) {
@@ -202,7 +280,7 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
     const title = String(msg.title || '').trim().slice(0, 200);
     const vid = /^[\w-]{11}$/.test(String(msg.vid || '')) ? String(msg.vid) : null;
     const now = Date.now();
-    if (!title || now - (c.lastMusic || 0) < 3000) return;
+    if (!title || now - (c.lastMusic || 0) < 3000 || !usePaid(c.id, 'music')) return;
     c.lastMusic = now;
     const to = Number.isInteger(msg.to) && t.seats[msg.to] ? msg.to : null;
     const m = { t: 'music', from: c.seat, title, vid, to, one: !!msg.one };
@@ -265,14 +343,13 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
     const helloTimer = setTimeout(() => { if (!c) ws.close(4001, 'hello'); }, 10000);
     ws.isAlive = true; ws.on('pong', () => { ws.isAlive = true; });
 
-    ws.on('message', raw => {
+    const handle = raw => {
       if (++count > 30) return ws.close(4002, 'rate');
       let msg; try { msg = JSON.parse(raw); } catch { return; }
       if (!msg || typeof msg.t !== 'string') return;
       if (!c) {
         if (msg.t !== 'hello') return;
-        let user = verifyInitData(msg.initData);
-        if (!user && DEV_MODE && msg.dev) user = { id: Number(msg.dev), first_name: 'Dev' + msg.dev, is_premium: !!msg.premium };
+        const user = verifyInitData(msg.initData);
         if (!user || !Number.isFinite(user.id)) return ws.close(4003, 'auth');
         clearTimeout(helloTimer);
         ensureUser(user, msg.start_param);
@@ -291,17 +368,26 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
         join(c, first);
         return;
       }
+      // Ulanib turgan o'yinchi bloklansa, darhol uziladi
+      if (db.prepare('SELECT 1 FROM bans WHERE id = ?').get(c.id)) return ws.close(4003, 'banned');
       switch (msg.t) {
         case 'spin': { const t = tables.get(c.tableId); if (t && t.phase === 'await' && t.turn === c.seat) doSpin(t); break; }
         case 'choice': onChoice(c, msg); break;
         case 'chat': onChat(c, msg); break;
         case 'gift': onGift(c, msg); break;
         case 'music': onMusic(c, msg); break;
+        case 'music_dur': {   // qo'shiq davomiyligini klientdagi YouTube pleyeri aytadi
+          const t = tables.get(c.tableId), dur = Number(msg.dur);
+          if (t && t.music && !t.music.dur && t.music.m.vid === msg.vid && dur > 0 && dur < 36000) t.music.dur = dur;
+          break;
+        }
         case 'ribbon': onRibbon(c, msg); break;
         case 'switch': onSwitch(c, msg); break;
         case 'profile': onProfile(c, msg); break;
       }
-    });
+    };
+    // Noto'g'ri xabar butun serverni to'xtatib qo'ymasin
+    ws.on('message', raw => { try { handle(raw); } catch (e) { console.error('ws:', e.message); } });
     ws.on('close', () => {
       clearInterval(rate); clearTimeout(helloTimer);
       if (c && online.get(c.id) === c) { leave(c); online.delete(c.id); }
@@ -309,5 +395,5 @@ module.exports = function setupTables({ server, verifyInitData, DEV_MODE, db, q,
     ws.on('error', () => {});
   });
   setInterval(() => wss.clients.forEach(ws => { if (!ws.isAlive) return ws.terminate(); ws.isAlive = false; ws.ping(); }), 25000).unref();
-  return { refreshKisses };
+  return { refreshKisses, paid };
 };
