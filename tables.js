@@ -2,7 +2,7 @@
 // Stollar: o'rindiqlar, navbat, shisha, tanlovlar, chat, sovg'alar va stol almashtirish (WebSocket, /ws)
 const { WebSocketServer } = require('ws');
 
-module.exports = function setupTables({ server, verifyInitData, db, q, ensureUser, awardKiss }) {
+module.exports = function setupTables({ server, verifyInitData, db, q, ensureUser, awardKiss, addPts, kissPts }) {
   const SEATS = 12;
   const TABLES = 100;        // stol raqamlari: 1..100
   const validTable = n => Number.isInteger(n) && n >= 1 && n <= TABLES;
@@ -32,8 +32,11 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     ['png_studheels', 20], ['png_strawberry', 4], ['png_aquagem', 30], ['png_goldcrown2', 40], ['png_crowncap', 10], ['png_luxtable', 50],
     ['png_tiara', 15], ['png_weddress', 30], ['png_crystalheels', 25], ['png_rosebouquet2', 20], ['png_goldpistol', 35], ['png_tableflag', 10],
     ['png_piratehat2', 12], ['png_beret', 10], ['png_salyut', 30], ['png_heartdevil', 10], ['png_brokenheart', 5], ['png_heartangel', 10],
-    ['png_maroccantea', 3], ['png_crown4', 50], ['png_wholeegg', 2], ['png_starbucks', 3], ['png_alarmclock', 5], ['png_manygifts1', 10], ['png_snakepot', 10], ['png_noteshatw', 10], ['png_furhandcuffs', 12], ['png_bra1', 12], ['png_pants1', 12], ['png_leatherbra', 15], ['png_leathergag1', 15], ['png_ringflower', 25], ['png_ringiy', 25], ['png_ringwhite', 30], ['png_rolexwhite', 45], ['png_pinacolada', 5], ['png_sexonthebeach', 5], ['png_b52', 3], ['png_daiquiri', 5], ['png_tarhun', 2], ['png_mojito', 4], ['png_latte', 3], ['png_bloodymary', 4], ['png_pilotka', 10], ['png_rasta', 12], ['png_kotelok', 12], ['png_cappy', 10], ['png_strawhat', 12], ['png_weddingring1', 30], ['png_weddingring2', 30], ['png_weddingring3', 35], ['png_weddingring4', 25], ['png_dice', 1], ['png_romcola', 5], ['png_clownhat', 15], ['png_bunnyears', 10], ['png_foxears', 10], ['png_cowears', 10], ['png_bearears', 10]
+    ['png_maroccantea', 3], ['png_crown4', 50], ['png_wholeegg', 2], ['png_starbucks', 3], ['png_alarmclock', 5], ['png_manygifts1', 10], ['png_snakepot', 10], ['png_noteshatw', 10], ['png_furhandcuffs', 12], ['png_bra1', 12], ['png_pants1', 12], ['png_leatherbra', 15], ['png_leathergag1', 15], ['png_ringflower', 25], ['png_ringiy', 25], ['png_ringwhite', 30], ['png_rolexwhite', 45], ['png_pinacolada', 5], ['png_sexonthebeach', 5], ['png_b52', 3], ['png_daiquiri', 5], ['png_tarhun', 2], ['png_mojito', 4], ['png_latte', 3], ['png_bloodymary', 4], ['png_pilotka', 10], ['png_rasta', 12], ['png_kotelok', 12], ['png_cappy', 10], ['png_strawhat', 12], ['png_weddingring1', 30], ['png_weddingring2', 30], ['png_weddingring3', 35], ['png_weddingring4', 25], ['png_dice', 1], ['png_romcola', 5], ['png_clownhat', 15], ['png_bunnyears', 10], ['png_foxears', 10], ['png_cowears', 10], ['png_bearears', 10], ['png_lgbirds', 10], ['png_lgcakehim', 10], ['png_lgcakeher', 10]
   ];
+  // Liga sovg'alari: 1–4-o'rin uchun 3 kunga ochiladi
+  const LG = ['png_lgbirds', 'png_lgcakehim', 'png_lgcakeher', 'png_heartangel', 'png_heartdevil', 'png_brokenheart'];
+  const lgOpen = id => (q.get.get(id).lg_gifts || 0) > Date.now();
   // Lab sovg'alarining pulini /api/gift-kiss yechadi
   const LIPS = ['png_lipsheart', 'png_kisspink', 'png_kissglossy'];
   const pay = db.prepare('UPDATE users SET hearts = hearts - ? WHERE id = ? AND hearts >= ?');
@@ -183,7 +186,8 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
   function giveKiss(t, seat) {
     const c = t.seats[seat];
     if (!c) return;
-    q.kiss.run(c.id); q.kissEv.run(c.id, Date.now()); q.addStars.run(1, c.id);
+    q.kiss.run(c.id); q.kissEv.run(c.id, Date.now());
+    kissPts(c.id);
     c.session.kisses++; save(c);
     castStats(t);
   }
@@ -211,7 +215,7 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     clearTimeout(t.timer);
     const m = t.match; t.phase = 'result'; t.deadline = 0;
     if (!timedOut && m.c1 === 'kiss' && m.c2 === 'kiss') {
-      for (const [seat, b] of [[m.p1, m.b1], [m.p2, m.b2]]) { const c = t.seats[seat]; if (c) { awardKiss(c.id, gainOf(useBoost(c.id, b))); } }
+      for (const [seat, b] of [[m.p1, m.b1], [m.p2, m.b2]]) { const c = t.seats[seat]; if (c) { awardKiss(c.id, 1); } }
       castStats(t);
     }
     const from = m.p1;
@@ -242,6 +246,7 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     if (!to.length) return;
     if (!GIFTS[k] || GIFTS[k][0] !== icon) return;
     if (icon === 'png_dice') return onDice(c, t, to);
+    if (LG.includes(icon) && !lgOpen(c.id)) return send(c, { t: 'gift_fail' });
     if (LIPS.includes(icon)) {
       to = to.filter(s => usePaid(c.id, 'lip:' + t.seats[s].id + ':' + icon));
       if (!to.length) return;
@@ -256,6 +261,7 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     const addGift = db.prepare('UPDATE users SET gifts_total = gifts_total + 1 WHERE id = ?');
     for (const s of to) {
       addGift.run(t.seats[s].id);
+      addPts(t.seats[s].id, 1); addPts(c.id, 1);   // narxidan qat'i nazar: oluvchiga +1, yuboruvchiga +1
       const g = t.seats[s].session.gifts;
       if (g[icon] || Object.keys(g).length < 40) g[icon] = (g[icon] || 0) + 1;
       save(t.seats[s]);
@@ -263,6 +269,7 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     giftFeed.unshift({ table: t.id, ts: Date.now(), from: { id: c.id, name: c.name, img: c.img }, icon });
     giftFeed.length = Math.min(giftFeed.length, 40);
     cast(t, { t: 'gift', from: c.seat, to, k, icon }, skip);
+    castStats(t);
   }
   // Zar: 1 ❤️ (har bir qabul qiluvchi uchun), sovg'ani server tanlaydi — klient qimmatini o'zi tanlay olmaydi
   const NO_DICE = ['png_dice', ...LIPS];
@@ -270,7 +277,7 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
   function onDice(c, t, to) {
     const u = db.prepare('SELECT is_premium FROM users WHERE id = ?').get(c.id);
     const vip = (u && u.is_premium) || c.id === (Number(process.env.ADMIN_ID) || 8711342484) || db.prepare('SELECT 1 FROM admins WHERE id = ?').get(c.id);
-    const pool = GIFTS.map((g, n) => n).filter(n => !NO_DICE.includes(GIFTS[n][0]) && (vip || !PREMIUM_ONLY.includes(GIFTS[n][0])));
+    const pool = GIFTS.map((g, n) => n).filter(n => !NO_DICE.includes(GIFTS[n][0]) && (!LG.includes(GIFTS[n][0]) || lgOpen(c.id)) && (vip || !PREMIUM_ONLY.includes(GIFTS[n][0])));
     const total = GIFTS.find(g => g[0] === 'png_dice')[1] * to.length;
     if (!pay.run(total, c.id, total).changes) return send(c, { t: 'gift_fail' });
     // har bir qabul qiluvchiga boshqa sovg'a (takrorlanmaydi); yuborgan odam ham ko'radi
