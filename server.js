@@ -41,7 +41,7 @@ CREATE INDEX IF NOT EXISTS idx_kiss_ts ON kiss_events(ts, user_id);
 CREATE INDEX IF NOT EXISTS idx_users_referrer ON users(referrer_id);
 CREATE INDEX IF NOT EXISTS idx_ref_inviter ON referrals(inviter_id);
 `);
-for (const [col, def] of [['stars', 'INTEGER NOT NULL DEFAULT 0'], ['avatar', 'TEXT'], ['music', 'INTEGER NOT NULL DEFAULT 0'], ['smiles', 'INTEGER NOT NULL DEFAULT 0'], ['gifts_total', 'INTEGER NOT NULL DEFAULT 0'], ['b_double', 'INTEGER NOT NULL DEFAULT 10'], ['b_kiss', 'INTEGER NOT NULL DEFAULT 29'], ['gender', 'TEXT'], ['age', 'INTEGER'], ['smile_wallet', 'INTEGER NOT NULL DEFAULT 0']]) {
+for (const [col, def] of [['stars', 'INTEGER NOT NULL DEFAULT 0'], ['avatar', 'TEXT'], ['music', 'INTEGER NOT NULL DEFAULT 0'], ['smiles', 'INTEGER NOT NULL DEFAULT 0'], ['gifts_total', 'INTEGER NOT NULL DEFAULT 0'], ['b_double', 'INTEGER NOT NULL DEFAULT 10'], ['b_kiss', 'INTEGER NOT NULL DEFAULT 29'], ['gender', 'TEXT'], ['age', 'INTEGER'], ['smile_wallet', 'INTEGER NOT NULL DEFAULT 0'], ['league_kisses', 'INTEGER NOT NULL DEFAULT 0']]) {
   if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${def}`);
 }
 db.exec(`
@@ -129,7 +129,6 @@ const rewardIfDue = db.transaction(invitee => {
 // bu yerda faqat booster qo'shimchasi va referal mukofoti
 function awardKiss(id, gain) {
   const extra = Math.min(6, Math.max(1, gain | 0 || 1)) - 1;
-  if (extra) q.addStars.run(extra, id);
   rewardIfDue(id);
 }
 // Umumiy tezlik cheklovi: bir kalitga (foydalanuvchi ID yoki IP) daqiqasiga RATE_MAX so'rov
@@ -197,6 +196,8 @@ app.post('/api/daily', auth, (req, res) => {
   res.json({ ok: true, state: state(id) });
 });
 
+
+const { addPts, kissPts, checkSeason } = require('./league')({ app, auth, db, q, env });
 
 // ---------- Reyting jadvallari ----------
 // Davr kalendar bo'yicha boshlanadi (Toshkent, UTC+5): bugun 00:00, dushanba, oyning 1-kuni
@@ -299,7 +300,9 @@ app.post('/api/music', auth, (req, res) => {
   const me = req.tg.id, price = Math.floor(Number(req.body && req.body.price));
   if (!q.get.get(me) || ![5, 9].includes(price)) return res.status(400).json({ error: 'bad request' });
   if (!spendFor(me, me, price, 'music')) return res.status(400).json({ error: 'no_hearts', state: state(me) });
+  addPts(me, price);                  // 5 lik +5, 9 lik +9
   tables.paid(me, 'music');
+  tables.refreshKisses(me);
   res.json({ ok: true, state: state(me) });
 });
 // Smayl: avval yurakka paket sotib olinadi, keyin har yuborishda smayl balansidan yechiladi
@@ -623,7 +626,8 @@ else app.get(['/', '/index.html'], (_, res) => res.sendFile(path.join(__dirname,
 app.use((err, req, res, next) => { console.error(err); res.status(err.status || 500).json({ error: 'server_error' }); });
 const server = app.listen(PORT, () => console.log(`Server tayyor: http://localhost:${PORT} | baza: ${path.resolve(env.DB_FILE || './data.sqlite')} | o'yinchilar: ${db.prepare('SELECT COUNT(*) c FROM users').get().c}`));
 const verifyActive = d => { const u = verifyInitData(d); return u && !isBanned(u.id) ? u : null; };
-const tables = require('./tables')({ server, verifyInitData: verifyActive, DEV_MODE: false, db, q, ensureUser, awardKiss, state, DAY });
+const tables = require('./tables')({ server, verifyInitData: verifyActive, DEV_MODE: false, db, q, ensureUser, awardKiss, addPts, kissPts, state, DAY });
+checkSeason();
 
 // O'chib qolgan paytda kutib qolgan o'pishlar yoziladi
 for (const r of db.prepare('SELECT pid FROM pending_kisses').all()) landKiss(r.pid);
