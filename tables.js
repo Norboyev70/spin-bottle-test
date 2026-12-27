@@ -13,36 +13,26 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
   const GIFT_TTL = 15 * 60 * 1000;
   // Sovg'a narxlari. Tartibi index.html dagi giftList bilan bir xil bo'lishi SHART (k = tartib raqami)
   const GIFTS = [
-    ['png_chest', 100], ['png_crown', 60], ['png_crownjewel', 60], ['👑', 50], ['png_piano', 50], ['png_gemheart', 45],
-    ['png_vip', 40], ['png_earrings', 30], ['💍', 25], ['png_mask', 25], ['🏎️', 20], ['png_ushanka', 20],
-    ['png_harp', 20], ['💎', 15], ['png_jester', 15], ['png_heels', 15], ['🎩', 12], ['png_straw', 12],
-    ['png_sunglasses', 12], ['png_musichat', 12], ['🧸', 10], ['png_drum', 10], ['🎂', 9], ['🍾', 8],
-    ['png_musicnotes', 8], ['🎸', 7], ['🦄', 6], ['png_bow_pinkpair', 6], ['png_bow_red', 6], ['png_maracas', 6],
-    ['🍫', 5], ['png_bouquet', 5], ['🥂', 5], ['🎧', 5], ['png_bow_pink', 5], ['png_bow_blue', 5],
-    ['png_heartbow', 5], ['🍰', 4], ['png_lovecard', 4], ['🌹', 3], ['💐', 3], ['🎓', 3],
-    ['🧢', 3], ['🦋', 3], ['🍷', 3], ['png_latte', 3], ['png_rose', 3], ['png_flowercocktail', 3],
-    ['🍦', 2], ['png_cocktail', 2], ['🏆', 2], ['🎈', 2], ['🍕', 2], ['🍔', 2],
-    ['🐧', 2], ['🌷', 2], ['png_cola', 2], ['png_tomato', 2], ['png_iloveyou', 2], ['🍓', 1],
-    ['🍅', 1], ['🍒', 1], ['🍋', 1], ['🍩', 1], ['🍪', 1], ['🍺', 1],
-    ['🍸', 1], ['☕', 1], ['🍭', 1], ['🐥', 1], ['🌸', 1], ['⭐', 1],
-    ['🔥', 1], ['🎵', 1], ['png_lemonwater', 1], ['png_limeshot', 3], ['png_bunny', 10], ['png_grapecocktail', 4],
-    ['png_dollar', 50], ['png_brandy', 5], ['png_bosscap', 12], ['png_feather', 20], ['png_hookah', 15], ['png_icecrown', 60],
-    ['png_tophat', 12], ['png_pearlshell', 40], ['png_spartan', 25], ['png_orangecocktail', 4], ['png_poison', 4], ['png_musketeer', 12],
-    ['png_oscar', 35], ['png_pacifier', 3], ['png_coconut', 6], ['png_jackbox', 10], ['png_napoleon', 15], ['png_pickle', 2],
-    ['png_turban', 25], ['png_mic', 8], ['png_voodoo', 6], ['png_jam', 3], ['png_chili', 2], ['png_colander', 3],
-    ['png_genie', 30], ['png_oj', 2], ['png_coffeecup', 3], ['png_champagne', 5], ['png_beer', 2], ['png_martini', 4],
-    ['png_rose2', 3], ['png_earrbox', 25], ['png_lovepack', 5], ['png_iloveyou_btn', 8], ['png_maracas2', 10], ['png_pinkheartbow', 12],
-    ['png_heartglasses', 15], ['png_redheels2', 20], ['png_redheart', 30], ['png_drumpurple', 6], ['png_harpgold', 25], ['png_bucketnote', 10],
-    ['png_grandpiano', 50], ['png_notes3d', 8], ['png_coffeephoto', 3], ['png_vipchampagne', 30], ['png_cocktailstar', 8], ['png_fries', 3],
-    ['png_viplegbox', 15], ['png_clutch', 12], ['png_viproses', 20], ['png_hamburger', 3], ['png_candyheartcup', 4], ['png_vipgold', 50],
-    ['png_viplovering', 25], ['png_vipkalash', 35], ['png_blackring', 15], ['png_blackrose', 12], ['png_blackcrown', 35], ['png_fireheart', 10],
-    ['png_bandageheart', 2], ['png_heartred', 2], ['png_rolexblack', 40], ['png_goldsignet', 20], ['png_prankbox', 5], ['png_sparkhearts', 12],
-    ['png_glowrose', 20], ['png_cupidheart', 15], ['png_loveglow', 2], ['png_impcrown', 40], ['png_blackcrown2', 35], ['png_piratehat', 12],
-    ['png_rosehat', 15], ['png_lipsheart', 8], ['png_kisspink', 2], ['png_kissglossy', 2], ['png_fedora', 20], ['png_phone', 25],
-    ['png_watch', 40], ['png_sbcap', 10], ['png_cake', 15], ['png_mousemask', 25], ['png_studheels', 20], ['png_strawberry', 4],
-    ['png_aquagem', 30], ['png_goldcrown2', 40], ['png_crowncap', 10], ['png_luxtable', 50], ['png_tiara', 15], ['png_weddress', 30],
-    ['png_crystalheels', 25], ['png_rosebouquet2', 20], ['png_goldpistol', 35], ['png_tableflag', 10], ['png_piratehat2', 12], ['png_beret', 10],
-    ['png_salyut', 30], ['png_heartdevil', 10], ['png_brokenheart', 5], ['png_heartangel', 10], ['png_maroccantea', 3], ['png_dice', 1]
+    ['png_crown', 60], ['png_vip', 40], ['🏎️', 20], ['png_jester', 15], ['png_bouquet', 5], ['png_bow_pink', 5],
+    ['png_bow_blue', 5], ['png_cocktail', 2], ['png_tomato', 2], ['png_lemonwater', 1], ['png_limeshot', 3],
+    ['png_bunny', 10], ['png_grapecocktail', 4], ['png_dollar', 50], ['png_brandy', 5], ['png_bosscap', 12], ['png_feather', 20],
+    ['png_hookah', 15], ['png_icecrown', 60], ['png_tophat', 12], ['png_pearlshell', 40], ['png_spartan', 25], ['png_orangecocktail', 4],
+    ['png_poison', 4], ['png_musketeer', 12], ['png_oscar', 35], ['png_pacifier', 3], ['png_coconut', 6], ['png_jackbox', 10],
+    ['png_napoleon', 15], ['png_pickle', 2], ['png_turban', 25], ['png_mic', 8], ['png_voodoo', 6], ['png_jam', 3],
+    ['png_chili', 2], ['png_colander', 3], ['png_genie', 30], ['png_oj', 2], ['png_coffeecup', 3], ['png_champagne', 5],
+    ['png_beer', 2], ['png_martini', 4], ['png_rose2', 3], ['png_earrbox', 25], ['png_lovepack', 5], ['png_iloveyou_btn', 8],
+    ['png_maracas2', 10], ['png_pinkheartbow', 12], ['png_heartglasses', 15], ['png_redheels2', 20], ['png_redheart', 30], ['png_drumpurple', 6],
+    ['png_harpgold', 25], ['png_bucketnote', 10], ['png_grandpiano', 50], ['png_coffeephoto', 3], ['png_vipchampagne', 30],
+    ['png_cocktailstar', 8], ['png_fries', 3], ['png_viplegbox', 15], ['png_clutch', 12], ['png_viproses', 20], ['png_hamburger', 3],
+    ['png_candyheartcup', 4], ['png_vipgold', 50], ['png_viplovering', 25], ['png_vipkalash', 35], ['png_blackring', 15], ['png_blackrose', 12],
+    ['png_blackcrown', 35], ['png_fireheart', 10], ['png_bandageheart', 2], ['png_heartred', 2], ['png_rolexblack', 40], ['png_goldsignet', 20],
+    ['png_prankbox', 5], ['png_sparkhearts', 12], ['png_glowrose', 20], ['png_cupidheart', 15], ['png_loveglow', 2], ['png_impcrown', 40],
+    ['png_blackcrown2', 35], ['png_piratehat', 12], ['png_rosehat', 15], ['png_lipsheart', 8], ['png_kisspink', 2], ['png_kissglossy', 2],
+    ['png_fedora', 20], ['png_phone', 25], ['png_watch', 40], ['png_sbcap', 10], ['png_cake', 15], ['png_mousemask', 25],
+    ['png_studheels', 20], ['png_strawberry', 4], ['png_aquagem', 30], ['png_goldcrown2', 40], ['png_crowncap', 10], ['png_luxtable', 50],
+    ['png_tiara', 15], ['png_weddress', 30], ['png_crystalheels', 25], ['png_rosebouquet2', 20], ['png_goldpistol', 35], ['png_tableflag', 10],
+    ['png_piratehat2', 12], ['png_beret', 10], ['png_salyut', 30], ['png_heartdevil', 10], ['png_brokenheart', 5], ['png_heartangel', 10],
+    ['png_maroccantea', 3], ['png_crown4', 50], ['png_wholeegg', 2], ['png_starbucks', 3], ['png_alarmclock', 5], ['png_manygifts1', 10], ['png_snakepot', 10], ['png_noteshatw', 10], ['png_furhandcuffs', 12], ['png_bra1', 12], ['png_pants1', 12], ['png_leatherbra', 15], ['png_leathergag1', 15], ['png_ringflower', 25], ['png_ringiy', 25], ['png_ringwhite', 30], ['png_rolexwhite', 45], ['png_pinacolada', 5], ['png_sexonthebeach', 5], ['png_b52', 3], ['png_daiquiri', 5], ['png_tarhun', 2], ['png_mojito', 4], ['png_latte', 3], ['png_bloodymary', 4], ['png_pilotka', 10], ['png_rasta', 12], ['png_kotelok', 12], ['png_cappy', 10], ['png_strawhat', 12], ['png_weddingring1', 30], ['png_weddingring2', 30], ['png_weddingring3', 35], ['png_weddingring4', 25], ['png_dice', 1], ['png_romcola', 5], ['png_clownhat', 15], ['png_bunnyears', 10], ['png_foxears', 10], ['png_cowears', 10], ['png_bearears', 10]
   ];
   // Lab sovg'alarining pulini /api/gift-kiss yechadi
   const LIPS = ['png_lipsheart', 'png_kisspink', 'png_kissglossy'];
@@ -66,8 +56,18 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
   const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
   const online = new Map();      // userId -> conn
   const tables = new Map();      // tableId -> table
-  const sessions = new Map();    // userId -> { gifts: { icon: soni }, kisses, sid } — o'yinga har yangi kirganda 0 dan boshlanadi
-  let nextSid = 1;
+  // Stoldagi holat (avatardagi sovg'alar, 💋, oxirgi stol) bazada saqlanadi: qayta kirganda yoki server o'chib yonsa ham davom etadi
+  db.exec('CREATE TABLE IF NOT EXISTS sessions (user_id INTEGER PRIMARY KEY, sid INTEGER NOT NULL, gifts TEXT NOT NULL, kisses INTEGER NOT NULL, table_id INTEGER)');
+  const sesGet = db.prepare('SELECT * FROM sessions WHERE user_id = ?');
+  const sesPut = db.prepare('INSERT OR REPLACE INTO sessions (user_id, sid, gifts, kisses, table_id) VALUES (?,?,?,?,?)');
+  let nextSid = (db.prepare('SELECT MAX(sid) m FROM sessions').get().m || 0) + 1;
+  const save = c => sesPut.run(c.id, c.session.sid, JSON.stringify(c.session.gifts), c.session.kisses, c.tableId || c.session.table || null);
+  function loadSession(id) {
+    const r = sesGet.get(id);
+    if (!r) return { gifts: {}, kisses: 0, sid: nextSid++, table: null };
+    let gifts = {}; try { gifts = JSON.parse(r.gifts) || {}; } catch { }
+    return { gifts, kisses: r.kisses, sid: r.sid, table: r.table_id };
+  }
   const giftFeed = [];           // oxirgi tashlangan sovg'alar (lenta uchun)
 
   const send = (c, o) => { if (c.ws.readyState === 1) c.ws.send(JSON.stringify(o)); };
@@ -87,7 +87,7 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
   function refreshKisses(userId) {
     const c = online.get(userId), t = c && tables.get(c.tableId), u = q.get.get(userId);
     if (!c || !u) return;
-    c.session.kisses++;
+    c.session.kisses++; save(c);
     if (t) castStats(t);
   }
 
@@ -118,6 +118,7 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
   function join(c, t) {
     const free = []; for (let s = 1; s <= SEATS; s++) if (!t.seats[s]) free.push(s);
     c.seat = rand(free); c.tableId = t.id; t.seats[c.seat] = c;
+    c.session.table = t.id; save(c);
     send(c, { t: 'chat_hist', msgs: t.chat });
     castTable(t);
     // Qo'shiq hali tugamagan bo'lsa, yangi kirganga o'sha joyidan qo'yib beriladi (davomiylik noma'lum bo'lsa — 6 daqiqagacha)
@@ -183,7 +184,7 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     const c = t.seats[seat];
     if (!c) return;
     q.kiss.run(c.id); q.kissEv.run(c.id, Date.now()); q.addStars.run(1, c.id);
-    c.session.kisses++;
+    c.session.kisses++; save(c);
     castStats(t);
   }
   function onChoice(c, msg) {
@@ -257,13 +258,14 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
       addGift.run(t.seats[s].id);
       const g = t.seats[s].session.gifts;
       if (g[icon] || Object.keys(g).length < 40) g[icon] = (g[icon] || 0) + 1;
+      save(t.seats[s]);
     }
     giftFeed.unshift({ table: t.id, ts: Date.now(), from: { id: c.id, name: c.name, img: c.img }, icon });
     giftFeed.length = Math.min(giftFeed.length, 40);
     cast(t, { t: 'gift', from: c.seat, to, k, icon }, skip);
   }
   // Zar: 1 ❤️ (har bir qabul qiluvchi uchun), sovg'ani server tanlaydi — klient qimmatini o'zi tanlay olmaydi
-  const NO_DICE = ['png_dice', ...LIPS, '🎵', 'png_musichat', 'png_musicnotes', 'png_notes3d'];
+  const NO_DICE = ['png_dice', ...LIPS];
   const PREMIUM_ONLY = ['png_vip'];   // index.html dagi PREMIUM_ONLY bilan bir xil bo'lsin
   function onDice(c, t, to) {
     const u = db.prepare('SELECT is_premium FROM users WHERE id = ?').get(c.id);
@@ -355,14 +357,13 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
         ensureUser(user, msg.start_param);
         const old = online.get(user.id);
         if (old) { leave(old); old.ws.close(4000, 'replaced'); }
-        // resume = ulanish uzilib qayta tiklandi (o'yin yopilmagan): hisob saqlanadi
-        if (!msg.resume || !sessions.has(user.id)) sessions.set(user.id, { gifts: {}, kisses: 0, sid: nextSid++ });
         const row = q.get.get(user.id);
         c = { ws, id: user.id, name: row.name || 'Player', img: row.avatar || '', gender: row.gender === 'F' || row.gender === 'M' ? row.gender : (msg.gender === 'F' ? 'F' : 'M'), flag: String(msg.flag || '🇺🇿').slice(0, 8), frame: Number.isInteger(msg.frame) ? msg.frame : null,
-              session: sessions.get(user.id), tableId: null, seat: 0, recent: [], lastChat: 0 };
+              session: loadSession(user.id), tableId: null, seat: 0, recent: [], lastChat: 0 };
         online.set(user.id, c);
-        // Ulanish uzilib qayta ulangan bo'lsa (masalan, o'yin pastga tushirilganda), avvalgi stolga qaytariladi
-        const back = msg.resume && Number.isInteger(msg.table) ? tables.get(msg.table) : null;
+        // O'yinchi avvalgi stoliga qaytariladi (stol bo'shab qolgan bo'lsa, shu raqam bilan qayta ochiladi)
+        const last = msg.resume && validTable(msg.table) ? msg.table : c.session.table;
+        const back = validTable(last) ? (tables.get(last) || createTable(last)) : null;
         const first = back && members(back).length < SEATS ? back : (pickOther(null) || createTable());
         if (!first) { send(c, { t: 'toast', m: "Hamma stollar to'la, birozdan keyin kiring" }); return ws.close(4004, 'full'); }
         join(c, first);
