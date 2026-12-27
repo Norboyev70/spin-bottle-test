@@ -604,10 +604,24 @@ app.get('/ramkalar/:file', (req, res) => {
   if (!found) { console.warn('Ramka rasmi topilmadi:', req.params.file); return res.sendStatus(404); }
   res.sendFile(found, { maxAge: '7d' });
 });
+// O'yin fayli katta: server ishga tushganda bir marta siqiladi (gzip), shunda telefonga kamroq ma'lumot yuklanadi
+const indexFile = path.join(__dirname, hasPublic ? 'public/index.html' : 'index.html');
+let indexGz = null, indexTag = '';
+try {
+  const raw = require('fs').readFileSync(indexFile);
+  indexGz = require('zlib').gzipSync(raw, { level: 9 });
+  indexTag = '"' + crypto.createHash('sha1').update(raw).digest('hex') + '"';
+} catch (e) { console.warn('index.html siqilmadi:', e.message); }
+app.get(['/', '/index.html'], (req, res, next) => {
+  if (!indexGz || !req.acceptsEncodings('gzip')) return next();
+  res.set({ ETag: indexTag, 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding' });
+  if (req.get('If-None-Match') === indexTag) return res.status(304).end();   // o'zgarmagan bo'lsa qayta yuklanmaydi
+  res.set('Content-Encoding', 'gzip').type('html').send(indexGz);
+});
 if (hasPublic) app.use(express.static(path.join(__dirname, 'public')));
 else app.get(['/', '/index.html'], (_, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.use((err, req, res, next) => { console.error(err); res.status(err.status || 500).json({ error: 'server_error' }); });
-const server = app.listen(PORT, () => console.log(`Server tayyor: http://localhost:${PORT}`));
+const server = app.listen(PORT, () => console.log(`Server tayyor: http://localhost:${PORT} | baza: ${path.resolve(env.DB_FILE || './data.sqlite')} | o'yinchilar: ${db.prepare('SELECT COUNT(*) c FROM users').get().c}`));
 const verifyActive = d => { const u = verifyInitData(d); return u && !isBanned(u.id) ? u : null; };
 const tables = require('./tables')({ server, verifyInitData: verifyActive, DEV_MODE: false, db, q, ensureUser, awardKiss, state, DAY });
 
