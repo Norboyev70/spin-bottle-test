@@ -1289,10 +1289,10 @@
             border-bottom: 1px solid #e6e6e6;
         }
         .profile-admirer img { width: 65px; height: 65px; border-radius: 12px; object-fit: cover; }
-        .admirer-title { font-size: 18px; color: #555; }
+        .admirer-title { font-size: 15px; color: #555; }
         .admirer-title b { color: #e870a8; font-weight: 600; }
-        .admirer-hearts { display: flex; align-items: center; gap: 8px; font-size: 21px; margin: 1px 0 4px; color: #222; }
-        .admirer-hearts > span { font-size: 24px; line-height: 1; }
+        .admirer-hearts { display: flex; align-items: center; gap: 8px; font-size: 16px; margin: 1px 0 4px; color: #222; }
+        .admirer-hearts > span { font-size: 18px; line-height: 1; }
         .admirer-hearts small { font-size: 14px; color: #999; font-weight: 400; margin-left: 2px; }
         .leave-btn {
             background: #8dc63f;
@@ -5369,7 +5369,7 @@
                 const shown = taken && ad.holder !== i && !!admirer;   // o'z muxlisini o'zi olgan bo'lsa, o'zining profili/ismi ko'rsatilmaydi
                 const nm = shown ? admirer.name : (taken ? "" : "Muxlis yo'q");
                 const im = shown ? (admirer.img || fallbackAvatar(admirer.name)) : ADMIRER_NONE;
-                const link = shown && players[ad.holder] ? `onclick="openProfile(${ad.holder}, ${i})"` : '';
+                const link = !shown ? '' : players[ad.holder] ? `onclick="openProfile(${ad.holder}, ${i})"` : ad.holder === -2 && window.openRowProfile ? `onclick="openRowProfile(admirers[${i}].ext)"` : '';
                 return `<div class="profile-admirer" id="admirerBlock">
                 <img class="admirer-link" src="${im}" alt="" ${link} onerror="imgError(this, '${shown ? admirer.name : ''}')">
                 <div>
