@@ -198,6 +198,7 @@ app.post('/api/daily', auth, (req, res) => {
 
 
 const { addPts, kissPts, checkSeason } = require('./league')({ app, auth, db, q, env });
+require('./wheel')({ app, auth, db, q, state });
 
 // ---------- Reyting jadvallari ----------
 // Davr kalendar bo'yicha boshlanadi (Toshkent, UTC+5): bugun 00:00, dushanba, oyning 1-kuni
@@ -550,6 +551,20 @@ const creditPayment = db.transaction((chargeId, uid, hearts, amount, currency) =
   if (!db.prepare('INSERT OR IGNORE INTO payments (charge_id,user_id,hearts,amount,currency,ts) VALUES (?,?,?,?,?,?)').run(chargeId, uid, hearts, amount, currency, Date.now()).changes) return false;   // takroriy xabar — ikki marta yurak berilmaydi
   q.addHearts.run(hearts, uid);
   return true;
+});
+// Narxni rubl/dollarda ko'rsatish uchun Markaziy bank kursi (6 soatda bir yangilanadi)
+let rates = null, ratesAt = 0;
+app.get('/api/rates', async (req, res) => {
+  if (Date.now() - ratesAt > 6 * 3600000) {
+    ratesAt = Date.now();
+    try {
+      const list = await (await fetch('https://cbu.uz/uz/arkhiv-kursov-valyut/json/', { signal: AbortSignal.timeout(5000) })).json();
+      const get = c => { const x = list.find(v => v.Ccy === c); return Number(x.Rate) / Number(x.Nominal || 1); };
+      const next = { RUB: get('RUB'), USD: get('USD') };
+      if (next.RUB > 0 && next.USD > 0) rates = next;
+    } catch (e) { console.warn('kurs olinmadi:', e.message); }
+  }
+  res.json(rates || {});
 });
 app.post('/api/invoice', auth, async (req, res) => {
   try {
