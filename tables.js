@@ -94,10 +94,49 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     if (t) castStats(t);
   }
 
+  // ---------- Tepki va qutqarish ----------
+  const KICK_PRICE = 50, RESCUE_PRICE = 50, KICK_MS = 30000, KICK_BAN_MS = 15 * 60 * 1000;
+  const kicks = new Map();      // "stol:userId" -> { at, timer }
+  const saved = new Set();      // qutqarilganlar ("stol:userId"): avatarda qalqon turadi
+  const kickBans = new Map();   // "stol:userId" -> taqiq tugash vaqti
+  const barred = (tableId, userId) => (kickBans.get(tableId + ':' + userId) || 0) > Date.now();
+  const kickLeft = (tableId, userId) => { const k = kicks.get(tableId + ':' + userId); return k ? Math.max(0, k.at - Date.now()) : 0; };
+  function onKick(c, msg) {
+    const t = tables.get(c.tableId); if (!t) return;
+    const x = t.seats[Number(msg.seat)];
+    if (!x || x === c || x.id !== msg.id) return;
+    const key = t.id + ':' + x.id, tableId = t.id;
+    if (kicks.has(key)) return send(c, { t: 'toast', m: "Bu o'yinchi allaqachon tepilyapti" });
+    if (!pay.run(KICK_PRICE, c.id, KICK_PRICE).changes) return send(c, { t: 'gift_fail' });
+    const timer = setTimeout(() => doKick(tableId, x.id), KICK_MS);
+    kicks.set(key, { at: Date.now() + KICK_MS, timer }); saved.delete(key);
+    cast(t, { t: 'kick', from: c.seat, to: x.seat, id: x.id, ms: KICK_MS });
+    castStats(t);
+  }
+  function onRescue(c, msg) {
+    const t = tables.get(c.tableId); if (!t) return;
+    const key = t.id + ':' + msg.id, k = kicks.get(key);
+    const x = members(t).find(m => m.id === msg.id);
+    if (!k || !x) return;
+    if (x !== c && !pay.run(RESCUE_PRICE, c.id, RESCUE_PRICE).changes) return send(c, { t: 'gift_fail' });
+    clearTimeout(k.timer); kicks.delete(key); saved.add(key);
+    cast(t, { t: 'rescue', from: c.seat, to: x.seat, id: x.id });
+    castStats(t);
+  }
+  function doKick(tableId, userId) {
+    const key = tableId + ':' + userId;
+    kicks.delete(key); kickBans.set(key, Date.now() + KICK_BAN_MS);
+    const x = online.get(userId);
+    if (!x || x.tableId !== tableId) return;   // chiqib ketgan bo'lsa ham taqiq qoladi
+    const next = pickOther(tableId, userId) || createTable(null, userId);
+    leave(x);
+    if (next) { join(x, next); send(x, { t: 'toast', m: 'Sizni stoldan tepishdi. 15 daqiqa qaytib kira olmaysiz' }); }
+  }
+
   // ---------- Stol va o'rindiqlar ----------
-  function createTable(id) {
+  function createTable(id, userId) {
     if (!id) {
-      const free = []; for (let n = 1; n <= TABLES; n++) if (!tables.has(n)) free.push(n);
+      const free = []; for (let n = 1; n <= TABLES; n++) if (!tables.has(n) && !barred(n, userId)) free.push(n);
       if (!free.length) return null;
       id = rand(free);
     }
@@ -105,13 +144,13 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     tables.set(id, t);
     return t;
   }
-  function pickOther(exceptId) {
-    const cand = [...tables.values()].filter(t => t.id !== exceptId && members(t).length > 0 && members(t).length < SEATS);
+  function pickOther(exceptId, userId) {
+    const cand = [...tables.values()].filter(t => t.id !== exceptId && !barred(t.id, userId) && members(t).length > 0 && members(t).length < SEATS);
     return cand.length ? rand(cand) : null;
   }
   function pub(c) {
     const u = q.get.get(c.id) || {};
-    return { seat: c.seat, id: c.id, name: c.name, img: c.img, gender: c.gender, flag: c.flag, frame: c.frame, gifts: c.session.gifts, sid: c.session.sid, stars: u.stars || 0, kisses: c.session.kisses, total: u.kisses || 0, hearts: u.hearts || 0 };
+    return { seat: c.seat, id: c.id, name: c.name, img: c.img, gender: c.gender, flag: c.flag, frame: c.frame, gifts: c.session.gifts, sid: c.session.sid, stars: u.stars || 0, kisses: c.session.kisses, kickMs: kickLeft(c.tableId, c.id), saved: saved.has(c.tableId + ':' + c.id), total: u.kisses || 0, hearts: u.hearts || 0 };
   }
   function tableMsg(t, c) {
     return { t: 'table', id: t.id, me: c.seat, seats: members(t).map(pub), turn: t.turn, phase: t.phase, ms: Math.max(0, t.deadline - Date.now()) };
@@ -137,6 +176,7 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     const t = tables.get(c.tableId);
     if (!t) return;
     const seat = c.seat;
+    saved.delete(t.id + ':' + c.id);
     t.seats[seat] = null; c.tableId = null; c.seat = 0;
     c.recent = [t.id, ...c.recent.filter(x => x !== t.id)].slice(0, 6);
     if (!members(t).length) { clearTimeout(t.timer); tables.delete(t.id); return; }
@@ -322,6 +362,7 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     if (msg.to != null) {
       const n = Math.floor(Number(msg.to));
       if (!validTable(n)) return;
+      if (barred(n, c.id)) return send(c, { t: 'toast', m: "Sizni bu stoldan tepishgan, birozdan keyin kiring" });
       if (n === c.tableId) return send(c, { t: 'toast', m: 'Siz allaqachon shu stoldasiz' });
       target = tables.get(n);
       if (target && members(target).length >= SEATS) return send(c, { t: 'toast', m: "Bu stol to'la" });
@@ -329,7 +370,7 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     } else {
       // Tasodifiy stol: 1..100 orasidagi istalgan stol (joriy va to'la stollardan tashqari)
       const open = [];
-      for (let n = 1; n <= TABLES; n++) if (n !== c.tableId && (!tables.has(n) || members(tables.get(n)).length < SEATS)) open.push(n);
+      for (let n = 1; n <= TABLES; n++) if (n !== c.tableId && !barred(n, c.id) && (!tables.has(n) || members(tables.get(n)).length < SEATS)) open.push(n);
       if (!open.length) return send(c, { t: 'toast', m: "Hozircha bo'sh stol yo'q" });
       const n = rand(open);
       target = tables.get(n) || createTable(n);
@@ -370,8 +411,8 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
         online.set(user.id, c);
         // O'yinchi avvalgi stoliga qaytariladi (stol bo'shab qolgan bo'lsa, shu raqam bilan qayta ochiladi)
         const last = msg.resume && validTable(msg.table) ? msg.table : c.session.table;
-        const back = validTable(last) ? (tables.get(last) || createTable(last)) : null;
-        const first = back && members(back).length < SEATS ? back : (pickOther(null) || createTable());
+        const back = validTable(last) && !barred(last, c.id) ? (tables.get(last) || createTable(last)) : null;
+        const first = back && members(back).length < SEATS ? back : (pickOther(null, c.id) || createTable(null, c.id));
         if (!first) { send(c, { t: 'toast', m: "Hamma stollar to'la, birozdan keyin kiring" }); return ws.close(4004, 'full'); }
         join(c, first);
         return;
@@ -382,6 +423,8 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
         case 'spin': { const t = tables.get(c.tableId); if (t && t.phase === 'await' && t.turn === c.seat) doSpin(t); break; }
         case 'choice': onChoice(c, msg); break;
         case 'chat': onChat(c, msg); break;
+        case 'kick': onKick(c, msg); break;
+        case 'rescue': onRescue(c, msg); break;
         case 'gift': onGift(c, msg); break;
         case 'music': onMusic(c, msg); break;
         case 'music_dur': {   // qo'shiq davomiyligini klientdagi YouTube pleyeri aytadi
