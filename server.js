@@ -226,13 +226,26 @@ function notify(to, kind, text, gap) {
     .then(j => { if (!j.ok) console.warn('bot xabari:', j.description); })
     .catch(e => console.warn('bot xabari:', e.message));
 }
-// Kelgan yangi maqtovlar: bir marta ko'rsatiladi
+// Yoqtirish voqealari: o'yinga kirganda o'sha odamning avatari bilan ko'rsatiladi
+db.exec('CREATE TABLE IF NOT EXISTS alerts (aid INTEGER PRIMARY KEY AUTOINCREMENT, to_id INTEGER NOT NULL, from_id INTEGER NOT NULL, kind TEXT NOT NULL, ts INTEGER NOT NULL, UNIQUE (to_id, from_id, kind))');
+const ALERTS = {
+  fan_refused: ['Yoqtirish rad etildi 💔', 'yoqtirishingizni rad etdi'],
+  fan_lost: ["Sizdan olib qo'yishdi 💔", "endi sizniki emas: uni boshqa birov olib qo'ydi"],
+  fan_got: ['Sizni yoqtirishdi ❤️', 'sizni yoqtirib oldi']
+};
+function alertUser(to, from, kind) {
+  if (isAdult(q.get.get(to))) db.prepare('INSERT OR REPLACE INTO alerts (to_id, from_id, kind, ts) VALUES (?,?,?,?)').run(to, from, kind, Date.now());
+}
+// Kelgan yangi maqtov va yoqtirishlar: bir marta ko'rsatiladi
 app.post('/api/praises', auth, (req, res) => {
   const me = req.tg.id;
   if (!isAdult(q.get.get(me))) return res.json({ items: [] });
   const rows = db.prepare('SELECT p.pid, p.k, u.id, u.name, u.avatar img FROM praises p JOIN users u ON u.id = p.from_id WHERE p.to_id = ? AND p.seen = 0 AND p.from_id NOT IN (SELECT id FROM bans) ORDER BY p.ts DESC LIMIT 20').all(me);
   db.prepare('UPDATE praises SET seen = 1 WHERE to_id = ?').run(me);
-  res.json({ items: rows.map(r => ({ id: r.id, name: r.name, img: r.img, text: PRAISES[r.k] })) });
+  const alerts = db.prepare('SELECT a.kind, u.id, u.name, u.avatar img FROM alerts a JOIN users u ON u.id = a.from_id WHERE a.to_id = ? AND a.from_id NOT IN (SELECT id FROM bans) ORDER BY a.ts DESC LIMIT 20').all(me);
+  db.prepare('DELETE FROM alerts WHERE to_id = ?').run(me);
+  res.json({ items: alerts.map(r => ({ id: r.id, name: r.name, img: r.img, title: ALERTS[r.kind][0], line: ALERTS[r.kind][1] }))
+    .concat(rows.map(r => ({ id: r.id, name: r.name, img: r.img, title: 'Sizni maqtashdi 🎉', line: 'siz haqingizda shunday dedi:', text: PRAISES[r.k] }))) });
 });
 
 app.post('/api/daily', auth, (req, res) => {
@@ -452,9 +465,11 @@ app.post('/api/admire', auth, (req, res) => {
   if (r.ok && isAdult(q.get.get(me))) {
     // O'yinchi o'zini qaytarib olsa — bu rad etish; boshqa birov olsa — olib qo'yildi
     if (prev && prev !== ownerId) {
+      alertUser(prev, ownerId, me === ownerId ? 'fan_refused' : 'fan_lost');
       if (me === ownerId) notify(prev, 'fan_refused', "💔 Siz yoqtirgan o'yinchi yoqtirishingizni rad etdi.", 10 * 60000);
       else notify(prev, 'fan_lost', "💔 Siz yoqtirgan o'yinchini kimdir sizdan olib qo'ydi.", 10 * 60000);
     }
+    if (ownerId !== me) alertUser(ownerId, me, 'fan_got');
     if (ownerId !== me) notify(ownerId, 'fan_got', "❤️ Sizni kimdir yoqtirib oldi! Kimligini o'yinga kirib ko'ring.", 10 * 60000);
   }
   const body = { fan: fanState(ownerId, me), state: state(me) };
