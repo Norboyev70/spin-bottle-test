@@ -13,27 +13,31 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
   const GIFT_TTL = 15 * 60 * 1000;
   // Sovg'a narxlari. Tartibi index.html dagi giftList bilan bir xil bo'lishi SHART (k = tartib raqami)
   const GIFTS = [
-    ['png_crown', 60], ['png_vip', 40], ['🏎️', 20], ['png_jester', 15], ['png_bouquet', 5], ['png_bow_pink', 5],
-    ['png_bow_blue', 5], ['png_cocktail', 2], ['png_tomato', 2], ['png_lemonwater', 1], ['png_limeshot', 3],
-    ['png_bunny', 10], ['png_grapecocktail', 4], ['png_dollar', 50], ['png_brandy', 5], ['png_bosscap', 12], ['png_feather', 20],
-    ['png_hookah', 15], ['png_icecrown', 60], ['png_tophat', 12], ['png_pearlshell', 40], ['png_spartan', 25], ['png_orangecocktail', 4],
-    ['png_poison', 4], ['png_musketeer', 12], ['png_oscar', 35], ['png_pacifier', 3], ['png_coconut', 6], ['png_jackbox', 10],
-    ['png_napoleon', 15], ['png_pickle', 2], ['png_turban', 25], ['png_mic', 8], ['png_voodoo', 6], ['png_jam', 3],
-    ['png_chili', 2], ['png_colander', 3], ['png_genie', 30], ['png_oj', 2], ['png_coffeecup', 3], ['png_champagne', 5],
-    ['png_beer', 2], ['png_martini', 4], ['png_rose2', 3], ['png_earrbox', 25], ['png_lovepack', 5], ['png_iloveyou_btn', 8],
-    ['png_maracas2', 10], ['png_pinkheartbow', 12], ['png_heartglasses', 15], ['png_redheels2', 20], ['png_redheart', 30], ['png_drumpurple', 6],
-    ['png_harpgold', 25], ['png_bucketnote', 10], ['png_grandpiano', 50], ['png_coffeephoto', 3], ['png_vipchampagne', 30],
-    ['png_cocktailstar', 8], ['png_fries', 3], ['png_viplegbox', 15], ['png_clutch', 12], ['png_viproses', 20], ['png_hamburger', 3],
-    ['png_candyheartcup', 4], ['png_vipgold', 50], ['png_viplovering', 25], ['png_vipkalash', 35], ['png_blackring', 15], ['png_blackrose', 12],
-    ['png_blackcrown', 35], ['png_fireheart', 10], ['png_bandageheart', 2], ['png_heartred', 2], ['png_rolexblack', 40], ['png_goldsignet', 20],
-    ['png_prankbox', 5], ['png_sparkhearts', 12], ['png_glowrose', 20], ['png_cupidheart', 15], ['png_loveglow', 2], ['png_impcrown', 40],
-    ['png_blackcrown2', 35], ['png_piratehat', 12], ['png_rosehat', 15], ['png_lipsheart', 8], ['png_kisspink', 2], ['png_kissglossy', 2],
-    ['png_fedora', 20], ['png_phone', 25], ['png_watch', 40], ['png_sbcap', 10], ['png_cake', 15], ['png_mousemask', 25],
-    ['png_studheels', 20], ['png_strawberry', 4], ['png_aquagem', 30], ['png_goldcrown2', 40], ['png_crowncap', 10], ['png_luxtable', 50],
-    ['png_tiara', 15], ['png_weddress', 30], ['png_crystalheels', 25], ['png_rosebouquet2', 20], ['png_goldpistol', 35], ['png_tableflag', 10],
-    ['png_piratehat2', 12], ['png_beret', 10], ['png_salyut', 30], ['png_heartdevil', 10], ['png_brokenheart', 5], ['png_heartangel', 10],
-    ['png_maroccantea', 3], ['png_crown4', 50], ['png_wholeegg', 2], ['png_starbucks', 3], ['png_alarmclock', 5], ['png_manygifts1', 10], ['png_snakepot', 10], ['png_noteshatw', 10], ['png_furhandcuffs', 12], ['png_bra1', 12], ['png_pants1', 12], ['png_leatherbra', 15], ['png_leathergag1', 15], ['png_ringflower', 25], ['png_ringiy', 25], ['png_ringwhite', 30], ['png_rolexwhite', 45], ['png_pinacolada', 5], ['png_sexonthebeach', 5], ['png_b52', 3], ['png_daiquiri', 5], ['png_tarhun', 2], ['png_mojito', 4], ['png_latte', 3], ['png_bloodymary', 4], ['png_pilotka', 10], ['png_rasta', 12], ['png_kotelok', 12], ['png_cappy', 10], ['png_strawhat', 12], ['png_weddingring1', 30], ['png_weddingring2', 30], ['png_weddingring3', 35], ['png_weddingring4', 25], ['png_dice', 1], ['png_romcola', 5], ['png_clownhat', 15], ['png_bunnyears', 10], ['png_foxears', 10], ['png_cowears', 10], ['png_bearears', 10], ['png_lgbirds', 10], ['png_lgcakehim', 10], ['png_lgcakeher', 10]
+    ['png_crown', 3], ['png_vip', 3], ['png_bouquet', 3], ['png_bow_pink', 2],
+    ['png_bow_blue', 2], ['png_cocktail', 1], ['png_lemonwater', 1], ['png_limeshot', 1],
+    ['png_bunny', 1], ['png_grapecocktail', 1], ['png_dollar', 1], ['png_brandy', 1], ['png_bosscap', 2], ['png_feather', 2],
+    ['png_hookah', 1], ['png_icecrown', 2], ['png_tophat', 2], ['png_pearlshell', 1], ['png_spartan', 2], ['png_orangecocktail', 1],
+    ['png_poison', 1], ['png_musketeer', 2], ['png_oscar', 1], ['png_pacifier', 1], ['png_coconut', 1], ['png_jackbox', 1],
+    ['png_napoleon', 2], ['png_turban', 2], ['png_mic', 1], ['png_voodoo', 1], ['png_jam', 1],
+    ['png_chili', 1], ['png_colander', 2], ['png_genie', 1], ['png_oj', 1], ['png_champagne', 1],
+    ['png_beer', 1], ['png_martini', 1], ['png_rose2', 3], ['png_earrbox', 3], ['png_lovepack', 1], ['png_iloveyou_btn', 1],
+    ['png_maracas2', 3], ['png_pinkheartbow', 3], ['png_heartglasses', 3], ['png_redheels2', 3], ['png_redheart', 3], ['png_drumpurple', 2],
+    ['png_harpgold', 3], ['png_bucketnote', 2], ['png_grandpiano', 3], ['png_coffeephoto', 1], ['png_vipchampagne', 30],
+    ['png_cocktailstar', 1], ['png_fries', 1], ['png_viplegbox', 15], ['png_clutch', 3], ['png_viproses', 20], ['png_hamburger', 1],
+    ['png_candyheartcup', 2], ['png_vipgold', 50], ['png_viplovering', 25], ['png_vipkalash', 35], ['png_blackring', 15], ['png_blackrose', 12],
+    ['png_blackcrown', 3], ['png_fireheart', 3], ['png_bandageheart', 3], ['png_heartred', 3], ['png_rolexblack', 1], ['png_goldsignet', 1],
+    ['png_prankbox', 3], ['png_sparkhearts', 1], ['png_cupidheart', 1], ['png_loveglow', 3], 
+    ['png_blackcrown2', 3], ['png_piratehat', 2], ['png_rosehat', 2], ['png_lipsheart', 1], ['png_kisspink', 1], ['png_kissglossy', 1],
+    ['png_fedora', 2], ['png_watch', 3], ['png_cake', 3], ['png_mousemask', 5],
+    ['png_studheels', 5], ['png_strawberry', 1], ['png_aquagem', 1], 
+    ['png_tiara', 3], ['png_weddress', 3], ['png_crystalheels', 3], ['png_tableflag', 3],
+    ['png_beret', 2], ['png_salyut', 1], ['png_heartdevil', 10], ['png_brokenheart', 5], ['png_heartangel', 10],
+    ['png_maroccantea', 1], ['png_crown4', 3], ['png_wholeegg', 1], ['png_starbucks', 1], ['png_alarmclock', 1], ['png_manygifts1', 2], ['png_snakepot', 3], ['png_noteshatw', 2], ['png_furhandcuffs', 5], ['png_bra1', 3], ['png_pants1', 3], ['png_leatherbra', 5], ['png_leathergag1', 5], ['png_ringflower', 1], ['png_ringiy', 1], ['png_ringwhite', 1], ['png_rolexwhite', 2], ['png_pinacolada', 1], ['png_sexonthebeach', 2], ['png_daiquiri', 1], ['png_tarhun', 1], ['png_mojito', 1], ['png_latte', 1], ['png_bloodymary', 1], ['png_pilotka', 2], ['png_rasta', 2], ['png_kotelok', 2], ['png_cappy', 2], ['png_strawhat', 2], ['png_weddingring1', 1], ['png_weddingring2', 1], ['png_weddingring3', 1], ['png_weddingring4', 1], ['png_dice', 1], ['png_romcola', 1], ['png_clownhat', 2], ['png_bunnyears', 2], ['png_foxears', 2], ['png_cowears', 2], ['png_bearears', 2], ['png_lgbirds', 10], ['png_lgcakehim', 10], ['png_lgcakeher', 10],
+    ['png_g_crown1', 3], ['png_g_crown2', 3], ['png_g_crown3', 3], ['png_g_airkiss', 1], ['png_g_tomato', 1], ['png_g_frog', 2], ['png_g_rosehead', 1], ['png_g_candy', 1], ['png_g_hippo', 1], ['png_g_penguin', 1], ['png_g_duck', 1], ['png_g_lilies', 1], ['png_g_tulips', 1], ['png_g_rosepot', 1], ['png_g_icecream', 1], ['png_g_cactus', 1], ['png_g_cakeslice', 1], ['png_g_whiskey', 1], ['png_tea', 1], ['png_wine', 1], ['png_milk', 1], ['png_teddybear', 1], ['png_healthdrink', 1], ['png_slug', 2], ['png_nurse', 2], ['png_cowboy', 2], ['png_bezkoz', 2]
   ];
+  // VIP sovg'alar: faqat bosh admin va adminlar yubora oladi (index.html dagi GIFT_LOCK bilan bir xil)
+  const VIP_ONLY = ['png_viplovering', 'png_vipgold', 'png_viproses', 'png_viplegbox', 'png_vipkalash', 'png_vipchampagne', 'png_blackrose', 'png_blackcrown', 'png_blackring'];
+  const isAdmin = id => id === (Number(process.env.ADMIN_ID) || 8711342484) || !!db.prepare('SELECT 1 FROM admins WHERE id = ?').get(id);
   // Liga sovg'alari: 1–4-o'rin uchun 3 kunga ochiladi
   const LG = ['png_lgbirds', 'png_lgcakehim', 'png_lgcakeher', 'png_heartangel', 'png_heartdevil', 'png_brokenheart'];
   const lgOpen = id => (q.get.get(id).lg_gifts || 0) > Date.now();
@@ -290,6 +294,7 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     if (!to.length) return;
     if (!GIFTS[k] || GIFTS[k][0] !== icon) return;
     if (icon === 'png_dice') return onDice(c, t, to);
+    if (VIP_ONLY.includes(icon) && !isAdmin(c.id)) return send(c, { t: 'gift_fail' });
     if (LG.includes(icon) && !lgOpen(c.id)) return send(c, { t: 'gift_fail' });
     if (LIPS.includes(icon)) {
       to = to.filter(s => usePaid(c.id, 'lip:' + t.seats[s].id + ':' + icon));
@@ -321,7 +326,7 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
   function onDice(c, t, to) {
     const u = db.prepare('SELECT is_premium FROM users WHERE id = ?').get(c.id);
     const vip = (u && u.is_premium) || c.id === (Number(process.env.ADMIN_ID) || 8711342484) || db.prepare('SELECT 1 FROM admins WHERE id = ?').get(c.id);
-    const pool = GIFTS.map((g, n) => n).filter(n => !NO_DICE.includes(GIFTS[n][0]) && (!LG.includes(GIFTS[n][0]) || lgOpen(c.id)) && (vip || !PREMIUM_ONLY.includes(GIFTS[n][0])));
+    const pool = GIFTS.map((g, n) => n).filter(n => !NO_DICE.includes(GIFTS[n][0]) && (!LG.includes(GIFTS[n][0]) || lgOpen(c.id)) && (vip || !PREMIUM_ONLY.includes(GIFTS[n][0])) && (isAdmin(c.id) || !VIP_ONLY.includes(GIFTS[n][0])));
     const total = GIFTS.find(g => g[0] === 'png_dice')[1] * to.length;
     if (!pay.run(total, c.id, total).changes) return send(c, { t: 'gift_fail' });
     // har bir qabul qiluvchiga boshqa sovg'a (takrorlanmaydi); yuborgan odam ham ko'radi
