@@ -69,8 +69,13 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     const r = sesGet.get(id);
     if (!r) return { gifts: {}, kisses: 0, sid: nextSid++, table: null };
     let gifts = {}; try { gifts = JSON.parse(r.gifts) || {}; } catch { }
+    dropFace(gifts);
     return { gifts, kisses: r.kisses, sid: r.sid, table: r.table_id };
   }
+  // Yuzga tushadigan sovg'alar (o'pich izi ham) faqat o'yinchi stolda o'tirganida turadi.
+  // Bosh kiyim va burchakdagi sovg'alar qoladi (ro'yxat index.html dagi HEAD_GIFTS va CORNER_GIFTS bilan bir xil).
+  const SLOT_ICONS = new Set(["png_bunnyears", "png_foxears", "png_cowears", "png_bearears", "png_clownhat", "png_mousemask", "png_pilotka", "png_rasta", "png_kotelok", "png_cappy", "png_strawhat", "png_noteshatw", "png_crown4", "png_pinkheartbow", "png_heartglasses", "png_bucketnote", "png_colander", "png_musketeer", "png_napoleon", "png_turban", "png_bosscap", "png_feather", "png_icecrown", "png_tophat", "png_spartan", "👑", "🎩", "🧢", "🎓", "png_crown", "png_bow_pink", "png_bow_pinkpair", "png_bow_red", "png_bow_blue", "png_heartbow", "png_musichat", "png_crownjewel", "png_ushanka", "png_jester", "png_straw", "png_blackcrown", "png_impcrown", "png_blackcrown2", "png_piratehat", "png_rosehat", "png_fedora", "png_sbcap", "png_goldcrown2", "png_crowncap", "png_tiara", "png_piratehat2", "png_beret", "png_romcola", "png_pinacolada", "png_sexonthebeach", "png_b52", "png_daiquiri", "png_tarhun", "png_mojito", "png_bloodymary", "png_weddingring1", "png_weddingring2", "png_weddingring3", "png_weddingring4", "png_wholeegg", "png_starbucks", "png_alarmclock", "png_manygifts1", "png_snakepot", "png_furhandcuffs", "png_bra1", "png_pants1", "png_leatherbra", "png_leathergag1", "png_ringflower", "png_ringiy", "png_ringwhite", "png_rolexwhite", "png_maroccantea", "png_heartdevil", "png_brokenheart", "png_heartangel", "png_coffeephoto", "png_redheels2", "png_redheart", "png_drumpurple", "png_grandpiano", "png_notes3d", "png_earrbox", "png_rose2", "png_dollar", "png_pearlshell", "png_poison", "png_oscar", "png_pacifier", "png_mic", "png_genie", "png_coconut", "png_jackbox", "png_pickle", "png_jam", "png_oj", "png_coffeecup", "png_champagne", "png_beer", "png_martini", "png_limeshot", "png_bunny", "png_grapecocktail", "png_brandy", "png_hookah", "png_orangecocktail", "☕", "🍺", "🍸", "🍷", "🥂", "🍾", "🍹", "png_cocktail", "png_flowercocktail", "png_rose", "png_cola", "png_latte", "png_tomato", "png_lemonwater", "png_vip", "png_chest", "png_mask", "🍰", "🎂", "🍫", "🍦", "🍩", "🍪", "🍭", "💍", "🏎️", "🧸", "🌹", "💐", "🌷", "png_bouquet", "png_vipchampagne", "png_cocktailstar", "png_fries", "png_viplegbox", "png_clutch", "png_viproses", "png_hamburger", "png_candyheartcup", "png_vipgold", "png_viplovering", "png_vipkalash", "png_blackring", "png_fireheart", "png_rolexblack", "png_goldsignet", "png_prankbox", "png_bandageheart", "png_heartred", "png_sparkhearts", "png_glowrose", "png_cupidheart", "png_lipsheart", "png_phone", "png_watch", "png_cake", "png_studheels", "png_luxtable", "png_weddress", "png_crystalheels", "png_rosebouquet2", "png_goldpistol", "png_tableflag"]);
+  const dropFace = gifts => Object.keys(gifts).forEach(ic => { if (!SLOT_ICONS.has(ic)) delete gifts[ic]; });
   const giftFeed = [];           // oxirgi tashlangan sovg'alar (lenta uchun)
 
   const send = (c, o) => { if (c.ws.readyState === 1) c.ws.send(JSON.stringify(o)); };
@@ -177,6 +182,7 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     if (!t) return;
     const seat = c.seat;
     saved.delete(t.id + ':' + c.id);
+    dropFace(c.session.gifts); save(c);
     t.seats[seat] = null; c.tableId = null; c.seat = 0;
     c.recent = [t.id, ...c.recent.filter(x => x !== t.id)].slice(0, 6);
     if (!members(t).length) { clearTimeout(t.timer); tables.delete(t.id); return; }
