@@ -7529,8 +7529,7 @@
             const me = players[0];
             if (first || changed) { resetRound(); if (!sameTable) { chats.general = []; if (currentTab === 'general') renderChat(); } }
             if (first || changed) {
-                Object.keys(me.gifts || {}).forEach(ic => { if (giftZone(ic) === 'any') delete me.gifts[ic]; });
-                if (me.giftPile) me.giftPile = me.giftPile.filter(it => giftZone(it.ic) !== 'any');
+                me.gifts = {}; me.giftPile = [];
                 me.giftPending = []; me.anyPos = {};
             }
             const mine = m.seats.find(s => s.seat === m.me);
@@ -8352,39 +8351,49 @@ const REF_OFFER_END = '';
 <div class="praise" id="gotBox">
   <div class="praise-sheet">
     <div class="praise-x" onclick="gotNext()">✕</div>
-    <div class="praise-title">Sizni maqtashdi 🎉</div>
+    <div class="praise-title" id="gotTitle"></div>
     <div class="got-av" id="gotAv"></div>
     <div class="got-name" id="gotName"></div>
-    <div class="got-text">siz haqingizda shunday dedi:</div>
+    <div class="got-text" id="gotLine"></div>
     <div class="got-word" id="gotWord"></div>
-    <div class="got-go" id="gotGo" onclick="gotNext()"></div>
+    <div class="got-go" id="gotGo" onclick="gotOpen()">Ochish</div>
   </div>
 </div>
 <script>
 // Kirishda: taklif oynasi yopilgach kelgan maqtovlar ko'rsatiladi, so'ng bot xabari uchun ruxsat so'raladi
 (function(){
-  let done=false;
+  let done=false,busy=false;
   const askWrite=()=>{const tg=window.Telegram&&window.Telegram.WebApp,u=tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user;
     try{ if(u&&!u.allows_write_to_pm&&tg.requestWriteAccess&&!localStorage.getItem('askWrite')){localStorage.setItem('askWrite','1');tg.requestWriteAccess()} }catch(e){}};
-  const close=window.closeReferral;
-  window.closeReferral=async()=>{
-    close(); if(done)return; done=true;
-    const r=window.API_ON&&window.apiCall?await apiCall('praises'):null;
+  const $=id=>document.getElementById(id);
+  // Yangi xabarlar (maqtov, yoqtirish): har biri alohida kartochkada, o'sha odamning avatari bilan
+  const showGot=async()=>{
+    if(busy||!window.API_ON||!window.apiCall)return; busy=true;
+    const r=await apiCall('praises'); busy=false;
     const items=((r&&r.items)||[]).filter(p=>!blocked.has(p.id));
-    // Har bir maqtov alohida kartochkada: maqtagan odamning avatari bilan
     let n=0;
-    const $=id=>document.getElementById(id);
     window.gotNext=()=>{
       const p=items[n++];
       if(!p){$('gotBox').classList.remove('open');askWrite();return}
-      const av=$('gotAv'),letter=(p.name||'?')[0]; av.textContent=letter;
+      const av=$('gotAv'); av.textContent=(p.name||'?')[0];
       if(p.img){const img=new Image();img.alt='';img.onload=()=>{av.textContent='';av.append(img)};img.src=p.img}
-      $('gotName').textContent=p.name; $('gotWord').textContent=p.text;
-      $('gotGo').textContent=n<items.length?'Keyingisi ('+(items.length-n)+')':'Yopish';
+      $('gotTitle').textContent=p.title; $('gotName').textContent=p.name; $('gotLine').textContent=p.line;
+      $('gotWord').textContent=p.text||''; $('gotWord').style.display=p.text?'':'none';
+      // "Ochish": o'sha o'yinchining profili ochiladi; yopilgach keyingi kartochka chiqadi
+      window.gotOpen=()=>{
+        $('gotBox').classList.remove('open');
+        if(!window.openRowProfile){window.gotNext();return}
+        window.openRowProfile({id:p.id,name:p.name,img:p.img});
+        const t=setInterval(()=>{if(!document.querySelector('.profile-overlay.open')){clearInterval(t);window.gotNext()}},500);
+      };
       $('gotBox').classList.add('open');
     };
     if(items.length)window.gotNext(); else askWrite();
   };
+  const close=window.closeReferral;
+  window.closeReferral=()=>{ close(); if(done)return; done=true; showGot(); };
+  // O'yin fonda ochiq turgan bo'lsa, qaytganda ham tekshiriladi
+  document.addEventListener('visibilitychange',()=>{ if(done&&!document.hidden&&!document.querySelector('.praise.open'))showGot(); });
 })();
 </script>
 </body>
