@@ -6744,30 +6744,35 @@
     ];
     const PRAISE_FRIEND_ON = false;   // true bo'lsa 10 ta maqtovdan biri "Do'stingizga maqtov yuboring" kartasi bo'ladi
     const praiseRollFriend = () => PRAISE_FRIEND_ON ? Math.floor(Math.random() * PRAISE_NEED) : -1;
-    let praiseCount = 0, praiseQueue = [], praiseCur = 0, praiseFriendAt = praiseRollFriend();
+    let praiseOnline = [], praiseCount = 0, praiseQueue = [], praiseCur = 0, praiseFriendAt = praiseRollFriend();
     function praiseNext() {
+        // Serverdan olingan onlayn o'yinchilar; bo'lmasa — stoldagilar
         if (!praiseQueue.length) {
-            praiseQueue = players.map((_, i) => i).filter(i => i !== 0 && !(typeof isBlockedIdx === 'function' && isBlockedIdx(i)));
+            const src = praiseOnline.length ? praiseOnline : players.filter((p, i) => p && i !== 0);
+            praiseQueue = src.filter(p => p && !blocked.has(p.id));
             for (let i = praiseQueue.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [praiseQueue[i], praiseQueue[j]] = [praiseQueue[j], praiseQueue[i]]; }
         }
-        while (praiseQueue.length && !players[praiseQueue[praiseQueue.length - 1]]) praiseQueue.pop();   // stoldan ketganlar o'tkazib yuboriladi
         praiseCur = praiseQueue.length ? praiseQueue.pop() : null;
     }
     function renderPraise() {
-        if (praiseCur == null || !players[praiseCur]) { closePraise(); showToast("Stolda boshqa o'yinchi yo'q — o'yinchilar kelishini kuting"); return; }
-        const friend = praiseCount === praiseFriendAt, p = players[praiseCur];
+        if (!praiseCur) { closePraise(); showToast("Hozir o'yinda boshqa o'yinchi yo'q — birozdan keyin urinib ko'ring"); return; }
+        const friend = praiseCount === praiseFriendAt, p = praiseCur;
         document.getElementById('praiseNote').innerHTML = `Shoshiling va 🧡${PRAISE_REWARD} olish uchun yana ${PRAISE_NEED - praiseCount} ta maqtov yuboring`;
         document.getElementById('praiseCard').innerHTML = friend
             ? `<div class="praise-ph" onclick="shareToFriend()"><img src="${PRAISE_FRIEND_IMG}" alt=""><div style="font-style:normal">Qabul qiluvchilar ro'yxati</div></div><div class="praise-q">Do'stingizga maqtov yuboring</div>`
-            : `<div class="praise-ph"><img src="${p.img.replace('w=100', 'w=400')}" alt="" onerror="this.style.visibility='hidden'"><div>${p.name[0]}.</div></div><div class="praise-q">Bu o'yinchi haqida nima deb o'ylaysiz?</div>`;
+            : `<div class="praise-ph"><img src="${(p.img || '').replace('w=100', 'w=400')}" alt="" onerror="imgError(this, '${p.name}')"><div>${p.name[0]}.</div></div><div class="praise-q">Bu o'yinchi haqida nima deb o'ylaysiz?</div>`;
         document.getElementById('praiseOpts').innerHTML = (friend ? PRAISE_FRIEND_OPTS : PRAISE_OPTS).map((o, k) => `<div class="praise-opt" style="background:${o.bg}" onclick="sendPraise(${k})"><i class="l">${o.e}</i><span>${o.t}</span><i class="r">${o.e}</i></div>`).join('');
     }
     function hsBonusReady() { return Date.now() >= hsBonusEnd; }
-    function hsClaimBonus() {
+    async function hsClaimBonus() {
         if (!hsBonusReady()) { showToast('Keyingi bonusgacha: ' + hsBonusLeft()); return; }
-        if (!praiseQueue.length || praiseCount === 0) praiseNext();
+        if (!praiseQueue.length || praiseCount === 0) {
+            const r = window.API_ON && window.apiCall ? await apiCall('praise-list') : null;
+            praiseOnline = (r && r.players) || []; praiseQueue = [];
+            praiseNext();
+        }
         renderPraise();
-        if (praiseCur == null || !players[praiseCur]) return;
+        if (!praiseCur) return;
         document.getElementById('praiseBox').classList.add('open');
     }
     function closePraise() { document.getElementById('praiseBox').classList.remove('open'); }
@@ -6785,6 +6790,7 @@
     }
     function sendPraise(k) {
         if (praiseCount === praiseFriendAt) shareToFriend(PRAISE_FRIEND_OPTS[k].t);
+        else if (window.API_ON && praiseOnline.includes(praiseCur)) apiCall('praise', { to: praiseCur.id, k });
         praiseCount++;
         if (praiseCount >= PRAISE_NEED) {
             praiseCount = 0; praiseQueue = []; praiseFriendAt = praiseRollFriend();
@@ -7216,7 +7222,7 @@
                 + '#onb .go{position:relative;margin-top:8px;border:0;border-radius:12px;background:#b7b7b7;color:#fff;font-size:20px;padding:12px 30px;cursor:default}#onb .go.ok{background:#7cc542;cursor:pointer}';
             document.head.appendChild(css);
             const el = document.createElement('div'); el.id = 'onb';
-            let ages = '<option value="">--</option>'; for (let a = 13; a <= 70; a++) ages += '<option value="' + a + '">' + a + '</option>';
+            let ages = '<option value="">--</option>'; for (let a = 18; a <= 70; a++) ages += '<option value="' + a + '">' + a + '</option>';
             el.innerHTML = '<div class="oc"><h3>Profil parametrlari</h3><p>O\'zingiz haqingizda ma\'lumot bering. Stol atrofidagi sherik o\'yinchilarni to\'g\'ri tanlash uchun bu zarur.</p>'
                 + '<div class="row"><span>Jins:</span><div class="gb"><button data-g="M" aria-label="Yigit">👦</button><button data-g="F" aria-label="Qiz">👧</button></div></div>'
                 + '<div class="row"><span>Yosh:</span><select id="onbAge">' + ages + '</select></div><button class="go" id="onbGo">Davom etish</button></div>';
@@ -8330,6 +8336,55 @@ const REF_OFFER_END = '';
     if(document.getElementById('splash')||document.querySelector('#onb.open, .praise.open'))return;
     clearInterval(t);window.openReferral();
   },600);
+})();
+</script>
+<style>
+#gotBox{align-items:center;justify-content:center;padding:0 28px}
+#gotBox .praise-sheet{border-radius:22px;max-width:360px;animation:panelFade .2s ease;text-align:center}
+#gotBox .praise-x{top:-16px;right:-10px}
+.got-av{width:104px;height:104px;margin:0 auto;border-radius:50%;border:5px solid #2fd10f;box-sizing:border-box;overflow:hidden;background:#dfe8ec;display:flex;align-items:center;justify-content:center;font-size:42px;font-weight:800;color:#7a8890}
+.got-av img{width:100%;height:100%;object-fit:cover;display:block}
+.got-name{font-size:18px;font-weight:800;margin:10px 0 6px}
+.got-text{font-size:15px;margin-bottom:6px}
+.got-word{background:#fff8dc;border-radius:12px;padding:9px 12px;font-size:17px;font-weight:700;width:max-content;max-width:100%;box-sizing:border-box;margin:0 auto 14px}
+.got-go{background:#8bc834;color:#fff;border-radius:12px;padding:11px;width:178px;margin:0 auto;font-size:17px;font-weight:600;cursor:pointer}
+</style>
+<div class="praise" id="gotBox">
+  <div class="praise-sheet">
+    <div class="praise-x" onclick="gotNext()">✕</div>
+    <div class="praise-title">Sizni maqtashdi 🎉</div>
+    <div class="got-av" id="gotAv"></div>
+    <div class="got-name" id="gotName"></div>
+    <div class="got-text">siz haqingizda shunday dedi:</div>
+    <div class="got-word" id="gotWord"></div>
+    <div class="got-go" id="gotGo" onclick="gotNext()"></div>
+  </div>
+</div>
+<script>
+// Kirishda: taklif oynasi yopilgach kelgan maqtovlar ko'rsatiladi, so'ng bot xabari uchun ruxsat so'raladi
+(function(){
+  let done=false;
+  const askWrite=()=>{const tg=window.Telegram&&window.Telegram.WebApp,u=tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user;
+    try{ if(u&&!u.allows_write_to_pm&&tg.requestWriteAccess&&!localStorage.getItem('askWrite')){localStorage.setItem('askWrite','1');tg.requestWriteAccess()} }catch(e){}};
+  const close=window.closeReferral;
+  window.closeReferral=async()=>{
+    close(); if(done)return; done=true;
+    const r=window.API_ON&&window.apiCall?await apiCall('praises'):null;
+    const items=((r&&r.items)||[]).filter(p=>!blocked.has(p.id));
+    // Har bir maqtov alohida kartochkada: maqtagan odamning avatari bilan
+    let n=0;
+    const $=id=>document.getElementById(id);
+    window.gotNext=()=>{
+      const p=items[n++];
+      if(!p){$('gotBox').classList.remove('open');askWrite();return}
+      const av=$('gotAv'),letter=(p.name||'?')[0]; av.textContent=letter;
+      if(p.img){const img=new Image();img.alt='';img.onload=()=>{av.textContent='';av.append(img)};img.src=p.img}
+      $('gotName').textContent=p.name; $('gotWord').textContent=p.text;
+      $('gotGo').textContent=n<items.length?'Keyingisi ('+(items.length-n)+')':'Yopish';
+      $('gotBox').classList.add('open');
+    };
+    if(items.length)window.gotNext(); else askWrite();
+  };
 })();
 </script>
 </body>
