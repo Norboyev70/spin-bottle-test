@@ -182,9 +182,57 @@ app.post('/api/profile', auth, (req, res) => {
   const id = req.tg.id, u = q.get.get(id);
   if (!u) return res.status(404).json({ error: 'no user' });
   const g = req.body && req.body.gender, age = Math.floor(Number(req.body && req.body.age));
-  if ((g !== 'M' && g !== 'F') || !(age >= 13 && age <= 99)) return res.status(400).json({ error: 'bad profile' });
+  if ((g !== 'M' && g !== 'F') || !(age >= 18 && age <= 99)) return res.status(400).json({ error: 'bad profile' });
   q.setProfile.run(g, age, id);
   res.json(state(id));
+});
+
+// ---------- Kunlik maqtovlar ----------
+// Notanish odamdan maqtov va bot xabari faqat 18+ o'yinchilar orasida ishlaydi
+db.exec(`CREATE TABLE IF NOT EXISTS praises (pid INTEGER PRIMARY KEY AUTOINCREMENT, from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, k INTEGER NOT NULL, ts INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS idx_praise_to ON praises(to_id, seen);
+CREATE INDEX IF NOT EXISTS idx_praise_from ON praises(from_id, ts);
+CREATE TABLE IF NOT EXISTS notified (user_id INTEGER NOT NULL, kind TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (user_id, kind));`);
+// Matnlar klientdagi PRAISE_OPTS bilan bir xil tartibda: klient faqat raqamini yuboradi
+const PRAISES = ["Ko'p uxlaydi", 'Ziqna', "Zo'r", "Ko'p tortishadi", "Do'stlari bilan ichishni yaxshi ko'radi", 'Qimmatli maslahat bera oladi'];
+const NOTIFY_GAP = (Number(env.PRAISE_NOTIFY_HOURS) || 6) * 3600 * 1000;   // bir o'yinchiga botdan xabar oralig'i
+const PRAISE_PER_DAY = 30;                                                   // bir o'yinchi kuniga yubora oladigan maqtov
+const isAdult = u => !!u && u.age >= 18;
+app.post('/api/praise-list', auth, (req, res) => {
+  const me = req.tg.id;
+  if (!isAdult(q.get.get(me))) return res.json({ players: [] });
+  res.json({ players: db.prepare('SELECT id, name, avatar img FROM users WHERE id != ? AND age >= 18 AND id NOT IN (SELECT id FROM bans) ORDER BY RANDOM() LIMIT 30').all(me) });
+});
+app.post('/api/praise', auth, (req, res) => {
+  const me = req.tg.id, to = Math.floor(Number(req.body && req.body.to)), k = Number(req.body && req.body.k), now = Date.now();
+  if (!targetOk(me, to) || !PRAISES[k] || !isAdult(q.get.get(me)) || !isAdult(q.get.get(to)) || isBanned(to)) return res.status(400).json({ error: 'bad request' });
+  // bir odamga kuniga bir marta, jami kuniga PRAISE_PER_DAY ta
+  if (db.prepare('SELECT 1 FROM praises WHERE from_id = ? AND to_id = ? AND ts > ?').get(me, to, now - DAY)
+    || db.prepare('SELECT COUNT(*) c FROM praises WHERE from_id = ? AND ts > ?').get(me, now - DAY).c >= PRAISE_PER_DAY) return res.json({ ok: false });
+  db.prepare('INSERT INTO praises (from_id, to_id, k, ts) VALUES (?,?,?,?)').run(me, to, k, now);
+  res.json({ ok: true });
+  notify(to, 'praise', "🎉 Sizni maqtashdi! Nima deyishganini o'yinga kirib ko'ring.", NOTIFY_GAP);
+});
+// Botdan xabar: bir o'yinchiga bir turdagi xabar gap vaqtida ko'pi bilan bir marta.
+// O'yinchi botga yozishga ruxsat bermagan bo'lsa Telegram xabarni qabul qilmaydi
+function notify(to, kind, text, gap) {
+  if (!isAdult(q.get.get(to)) || isBanned(to)) return;
+  const now = Date.now(), last = db.prepare('SELECT ts FROM notified WHERE user_id = ? AND kind = ?').get(to, kind);
+  if (last && now - last.ts < gap) return;
+  db.prepare('INSERT OR REPLACE INTO notified (user_id, kind, ts) VALUES (?,?,?)').run(to, kind, now);
+  const url = `https://t.me/${BOT_USERNAME}${APP_SHORT_NAME ? '/' + APP_SHORT_NAME : '?startapp'}`;
+  tgApi('sendMessage', Object.assign({ chat_id: to, text },
+    BOT_USERNAME ? { reply_markup: { inline_keyboard: [[{ text: "🍾 O'yinga kirish", url }]] } } : {}))
+    .then(j => { if (!j.ok) console.warn('bot xabari:', j.description); })
+    .catch(e => console.warn('bot xabari:', e.message));
+}
+// Kelgan yangi maqtovlar: bir marta ko'rsatiladi
+app.post('/api/praises', auth, (req, res) => {
+  const me = req.tg.id;
+  if (!isAdult(q.get.get(me))) return res.json({ items: [] });
+  const rows = db.prepare('SELECT p.pid, p.k, u.id, u.name, u.avatar img FROM praises p JOIN users u ON u.id = p.from_id WHERE p.to_id = ? AND p.seen = 0 AND p.from_id NOT IN (SELECT id FROM bans) ORDER BY p.ts DESC LIMIT 20').all(me);
+  db.prepare('UPDATE praises SET seen = 1 WHERE to_id = ?').run(me);
+  res.json({ items: rows.map(r => ({ id: r.id, name: r.name, img: r.img, text: PRAISES[r.k] })) });
 });
 
 app.post('/api/daily', auth, (req, res) => {
@@ -399,7 +447,16 @@ app.post('/api/admire', auth, (req, res) => {
   const ownerId = Math.floor(Number(req.body && req.body.id));
   if (!q.get.get(me)) return res.status(404).json({ error: 'no user' });
   if (!q.get.get(ownerId)) return res.status(404).json({ error: 'no target' });
+  const prev = (fanQ.get.get(ownerId) || {}).holder_id;   // olinishidan oldingi egasi
   const r = takeFan(ownerId, me);
+  if (r.ok && isAdult(q.get.get(me))) {
+    // O'yinchi o'zini qaytarib olsa — bu rad etish; boshqa birov olsa — olib qo'yildi
+    if (prev && prev !== ownerId) {
+      if (me === ownerId) notify(prev, 'fan_refused', "💔 Siz yoqtirgan o'yinchi yoqtirishingizni rad etdi.", 10 * 60000);
+      else notify(prev, 'fan_lost', "💔 Siz yoqtirgan o'yinchini kimdir sizdan olib qo'ydi.", 10 * 60000);
+    }
+    if (ownerId !== me) notify(ownerId, 'fan_got', "❤️ Sizni kimdir yoqtirib oldi! Kimligini o'yinga kirib ko'ring.", 10 * 60000);
+  }
   const body = { fan: fanState(ownerId, me), state: state(me) };
   if (!r.ok) return res.status(400).json(Object.assign({ error: r.reason }, body));
   res.json(Object.assign({ ok: true, cost: r.cost }, body));
