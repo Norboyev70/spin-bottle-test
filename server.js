@@ -396,7 +396,7 @@ app.post('/api/smile', auth, (req, res) => {
   res.json({ ok: true, state: state(me) });
 });
 // Lab sovg'asi: narxini server yechadi, qabul qiluvchiga o'pish yoziladi (⭐ va referalga kirmaydi)
-const LIP_GIFTS = { png_lipsheart: 8, png_kisspink: 2, png_kissglossy: 2 };
+const LIP_GIFTS = { png_lipsheart: 1, png_kisspink: 1, png_kissglossy: 1 };
 // Pul darhol yechiladi, o'pish esa sovg'a yuzga tushganda yoziladi.
 // Kutayotgan o'pish bazada turadi: server o'chib yonsa ham yo'qolmaydi
 const LAND_MS = 8000;
@@ -477,11 +477,28 @@ app.post('/api/admire', auth, (req, res) => {
   res.json(Object.assign({ ok: true, cost: r.cost }, body));
 });
 
+// Telegram bio'si (getChat). 5 daqiqa keshda turadi; olinmasa yoki yo'q bo'lsa bo'sh matn qaytadi
+const bios = new Map(), BIO_TTL = 5 * 60000;
+async function bioOf(id) {
+  const c = bios.get(id);
+  if (c && Date.now() - c.at < BIO_TTL) return c.text;
+  let text = c ? c.text : '';
+  try {
+    const r = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/getChat?chat_id=${id}`, { signal: AbortSignal.timeout(2500) });
+    const j = await r.json();
+    if (j.ok) text = String(j.result.bio || '');
+    else if (j.error_code !== 429) text = '';
+  } catch (e) { console.warn('bio olinmadi:', e.name); }
+  bios.set(id, { text, at: Date.now() });
+  return text;
+}
+
 // Profil ma'lumoti (boshqa o'yinchi): reyting jadvallari bilan bir xil formulalar
-app.post('/api/player', auth, (req, res) => {
+app.post('/api/player', auth, async (req, res, next) => { try {
   const me = req.tg.id, id = Math.floor(Number(req.body && req.body.id));
   const u = q.get.get(id);
   if (!u) return res.status(404).json({ error: 'no target' });
+  const bio = await bioOf(id);
   const collect = db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ?').get(id).v;
   const collectRank = db.prepare('SELECT COUNT(*) + 1 c FROM (SELECT SUM(value) v FROM fans WHERE holder_id IS NOT NULL GROUP BY holder_id) WHERE v > ?').get(collect).c;
   // ❤️ (muxlis qiymati) reytingidagi o'rni: /api/board 'likes' bilan bir xil formula
@@ -493,9 +510,10 @@ app.post('/api/player', auth, (req, res) => {
     music: u.music || 0, musicRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE music > ?').get(u.music || 0).c,
     smiles: u.smiles || 0, smileRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE smiles > ?').get(u.smiles || 0).c,
     collect, collectRank,
+    bio,
     fan: fanState(id, me)
   });
-});
+} catch (e) { next(e); } });
 
 // ---------- 5 kunlik kirish bonusi: 1,2,3,4,5 ❤️. Bir kun o'tkazib yuborilsa 1-kundan boshlanadi ----------
 for (const col of ['streak_n', 'streak_at']) if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 0`);
