@@ -258,7 +258,7 @@ app.post('/api/daily', auth, (req, res) => {
 });
 
 
-const { addPts, kissPts, checkSeason } = require('./league')({ app, auth, db, q, env });
+const { addPts, kissPts, checkSeason, giftSent } = require('./league')({ app, auth, db, q, env });
 require('./wheel')({ app, auth, db, q, state });
 
 // ---------- Reyting jadvallari ----------
@@ -428,6 +428,7 @@ app.post('/api/gift-kiss', auth, (req, res) => {
   const pid = buyKiss(me, to, price);
   if (pid === null) return res.status(400).json({ error: 'no_hearts', state: state(me) });
   setTimeout(() => landKiss(pid), LAND_MS);
+  giftSent(me);                       // lab sovg'asi liga shartiga kiradi
   tables.paid(me, 'lip:' + to + ':' + req.body.gift);
   res.json({ ok: true, pid, state: state(me) });
 });
@@ -731,7 +732,7 @@ else app.get(['/', '/index.html'], (_, res) => res.sendFile(path.join(__dirname,
 app.use((err, req, res, next) => { console.error(err); res.status(err.status || 500).json({ error: 'server_error' }); });
 const server = app.listen(PORT, () => console.log(`Server tayyor: http://localhost:${PORT} | baza: ${path.resolve(env.DB_FILE || './data.sqlite')} | o'yinchilar: ${db.prepare('SELECT COUNT(*) c FROM users').get().c}`));
 const verifyActive = d => { const u = verifyInitData(d); return u && !isBanned(u.id) ? u : null; };
-const tables = require('./tables')({ server, verifyInitData: verifyActive, DEV_MODE: false, db, q, ensureUser, awardKiss, addPts, kissPts, state, DAY });
+const tables = require('./tables')({ server, verifyInitData: verifyActive, DEV_MODE: false, db, q, ensureUser, awardKiss, addPts, kissPts, giftSent, state, DAY });
 checkSeason();
 
 // O'chib qolgan paytda kutib qolgan o'pishlar yoziladi
