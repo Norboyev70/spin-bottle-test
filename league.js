@@ -5,9 +5,14 @@ module.exports = function setupLeague({ app, auth, db, q, env }) {
   const OPEN_KISSES = 5, GROUP = 20, TOP = 3, LIMIT = 500;   // TOP: 0 Yog'och, 1 Tosh, 2 Temir, 3 Po'lat
   const PRIZES = [4, 3, 2, 1, 1, 1, 1, 1, 1, 1];
   const cols = db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
-  for (const [c, d] of [['league', 0], ['lg_day', 0], ['lg_no', 0], ['lg_at', 0], ['lg_extra', 0], ['x2_until', 0], ['b_plus5', 15], ['lg_gifts', 0]])
+  for (const [c, d] of [['league', 0], ['lg_day', 0], ['lg_no', 0], ['lg_at', 0], ['lg_extra', 0], ['x2_until', 0], ['b_plus5', 15], ['lg_gifts', 0], ['lg_sent', 0]])
     if (!cols.includes(c)) db.exec(`ALTER TABLE users ADD COLUMN ${c} INTEGER NOT NULL DEFAULT ${d}`);
   db.exec('CREATE TABLE IF NOT EXISTS league_season (one INTEGER PRIMARY KEY, day INTEGER NOT NULL)');
+  // Tugagan liga natijasi: o'yinchi onlayn bo'lib, ko'rib chiqquncha saqlanadi
+  db.exec('CREATE TABLE IF NOT EXISTS lg_results (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL)');
+  const resGet = db.prepare('SELECT data FROM lg_results WHERE user_id = ?');
+  const resPut = db.prepare('INSERT OR REPLACE INTO lg_results (user_id, data) VALUES (?, ?)');
+  const resDel = db.prepare('DELETE FROM lg_results WHERE user_id = ?');
   const today = () => Math.floor((Date.now() + TZ) / DAY);
   const members = 'SELECT id, name, avatar img, stars value FROM users WHERE lg_day = ? AND league = ? AND lg_no = ? ORDER BY stars DESC, lg_at, id';
 
@@ -16,11 +21,18 @@ module.exports = function setupLeague({ app, auth, db, q, env }) {
     if (row && row.day === d) return;
     if (row) {
       for (const g of db.prepare('SELECT DISTINCT league, lg_no FROM users WHERE lg_day = ?').all(row.day)) {
-        db.prepare(members).all(row.day, g.league, g.lg_no).forEach((u, i) => {
+        const list = db.prepare(members).all(row.day, g.league, g.lg_no);
+        list.forEach((u, i) => {
           if (i < 10 && u.value > 0) q.addHearts.run(PRIZES[i], u.id);
           const next = i < 4 && u.value > 0 ? Math.min(TOP, g.league + 1) : i < 10 ? g.league : Math.max(0, g.league - 1);
           db.prepare('UPDATE users SET league = ? WHERE id = ?').run(next, u.id);
-          if (i < 4 && u.value > 0) db.prepare('UPDATE users SET lg_gifts = ? WHERE id = ?').run(Date.now() + 3 * DAY, u.id);
+          const old = resGet.get(u.id);                       // ko'rilmagan eski sovg'a yo'qolmaydi
+          resPut.run(u.id, JSON.stringify({
+            league: g.league, next, place: i + 1, points: u.value,
+            hearts: i < 10 && u.value > 0 ? PRIZES[i] : 0,
+            gifts: (i < 4 && u.value > 0) || !!(old && JSON.parse(old.data).gifts),
+            rows: list.map(r => ({ id: r.id, name: r.name, img: r.img, value: r.value, me: r.id === u.id }))
+          }));
         });
       }
       db.prepare('UPDATE users SET stars = 0, league_kisses = 0, lg_extra = 0, x2_until = 0').run();
@@ -28,11 +40,16 @@ module.exports = function setupLeague({ app, auth, db, q, env }) {
     db.prepare('INSERT OR REPLACE INTO league_season (one, day) VALUES (1, ?)').run(d);
   });
 
-  // Liga ochilgan (5 o'pich) o'yinchini bugungi guruhga qo'shadi
+  // Liga sharti: o'pishlar + boshqaga yuborilgan sovg'alar
+  const done = u => u.kisses + u.lg_sent;
+  const addSent = db.prepare('UPDATE users SET lg_sent = lg_sent + ? WHERE id = ?');
+  function giftSent(id, n = 1) { addSent.run(n, id); join(id); }
+
+  // Liga ochilgan (jami 5 ta o'pish yoki sovg'a) o'yinchini bugungi guruhga qo'shadi
   function join(id) {
     checkSeason();
     const u = q.get.get(id), d = today();
-    if (!u || u.kisses < OPEN_KISSES) return null;
+    if (!u || done(u) < OPEN_KISSES) return null;
     if (u.lg_day === d) return u;
     const n = db.prepare('SELECT COUNT(*) c FROM users WHERE lg_day = ? AND league = ?').get(d, u.league).c;
     db.prepare('UPDATE users SET lg_day = ?, lg_no = ?, lg_at = ? WHERE id = ?').run(d, Math.floor(n / GROUP), Date.now(), id);
@@ -49,11 +66,25 @@ module.exports = function setupLeague({ app, auth, db, q, env }) {
     give(id, n);
   }
 
+  // Natija birinchi marta ko'rsatilganda sovg'alar 3 kunga ochiladi (kech kirgan ham yo'qotmaydi)
+  const takeResult = db.transaction(id => {
+    const row = resGet.get(id);
+    if (!row) return null;
+    const r = JSON.parse(row.data);
+    if (r.gifts && !r.until) {
+      r.until = Date.now() + 3 * DAY;
+      db.prepare('UPDATE users SET lg_gifts = ? WHERE id = ?').run(r.until, id);
+      resPut.run(id, JSON.stringify(r));
+    }
+    return r;
+  });
+
   function view(id) {
-    const u = join(id) || q.get.get(id);
-    const open = u.kisses >= OPEN_KISSES;
+    join(id);
+    const result = takeResult(id), u = q.get.get(id);
+    const open = done(u) >= OPEN_KISSES;
     return {
-      open, league: u.league,
+      result, open, done: Math.min(done(u), OPEN_KISSES), league: u.league,
       rows: open ? db.prepare(members).all(u.lg_day, u.league, u.lg_no).map(r => ({ ...r, me: r.id === id })) : [],
       endsIn: DAY - (Date.now() + TZ) % DAY, x2: Math.max(0, u.x2_until - Date.now()), gifts: Math.max(0, u.lg_gifts - Date.now()),
       boosters: { double: u.b_double, kiss: u.b_kiss, plus5: u.b_plus5 },
@@ -61,6 +92,7 @@ module.exports = function setupLeague({ app, auth, db, q, env }) {
     };
   }
   app.post('/api/league', auth, (req, res) => res.json(q.get.get(req.tg.id) ? view(req.tg.id) : null));
+  app.post('/api/league-seen', auth, (req, res) => { resDel.run(req.tg.id); res.json({ ok: true }); });
   app.post('/api/booster', auth, (req, res) => {
     const id = req.tg.id, kind = req.body && req.body.kind, u = join(id);
     const col = { double: 'b_double', kiss: 'b_kiss', plus5: 'b_plus5' }[kind];
@@ -72,5 +104,5 @@ module.exports = function setupLeague({ app, auth, db, q, env }) {
     res.json(view(id));
   });
   setInterval(() => checkSeason(), 10000).unref();
-  return { addPts, kissPts, checkSeason };
+  return { addPts, kissPts, checkSeason, giftSent };
 };
