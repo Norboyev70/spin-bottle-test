@@ -364,7 +364,7 @@ app.post('/api/music', auth, (req, res) => {
   if (!spendFor(me, me, price, 'music')) return res.status(400).json({ error: 'no_hearts', state: state(me) });
   addPts(me, price);                  // 5 lik +5, 9 lik +9
   tables.paid(me, 'music');
-  tables.refreshKisses(me);
+  tables.refreshKisses(me, false);   // faqat ballni yangilaydi, 💋 qo'shmaydi
   res.json({ ok: true, state: state(me) });
 });
 // Smayl: avval yurakka paket sotib olinadi, keyin har yuborishda smayl balansidan yechiladi
