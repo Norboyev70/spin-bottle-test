@@ -94,10 +94,10 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
   const castStats = t => cast(t, { t: 'stats', seats: members(t).map(c => { const p = pub(c); return { seat: p.seat, stars: p.stars, kisses: p.kisses, total: p.total, hearts: p.hearts }; }) });
 
   // O'pich sovg'asi yuzga tushganda (server.js chaqiradi): sonlar stoldagi hammaga darhol yangilanadi
-  function refreshKisses(userId) {
+  function refreshKisses(userId, add = true) {
     const c = online.get(userId), t = c && tables.get(c.tableId), u = q.get.get(userId);
     if (!c || !u) return;
-    c.session.kisses++; save(c);
+    if (add) { c.session.kisses++; save(c); }
     if (t) castStats(t);
   }
 
