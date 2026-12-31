@@ -3569,7 +3569,7 @@
                 renderPlayers();
                 if (activeMatch.p1 === players[0] || activeMatch.p2 === players[0]) {
                     myKisses++;
-                    if (!window.API_ON && myKisses === LEAGUE_UNLOCK) showLeagueIntro();
+                    if (!window.API_ON && myKisses + myGifts === LEAGUE_UNLOCK) showLeagueIntro();
                 }
             }
             updateHud();
@@ -3841,7 +3841,8 @@
     // Reyting (liga) faqat 10 ta o'pish to'plagandan keyin ochiladi (stol almashsa ham saqlanadi)
     const LEAGUE_UNLOCK = 5;
     let myKisses = 0;
-    const leagueOpen = () => window.API_ON ? !!window.__lgOpen : myKisses >= LEAGUE_UNLOCK;
+    let myGifts = 0;   // boshqa o'yinchiga yuborilgan sovg'alar
+    const leagueOpen = () => window.API_ON ? !!window.__lgOpen : myKisses + myGifts >= LEAGUE_UNLOCK;
     let openPanelName = null;
 
     const boosters = { double: 10, kiss: 29, plus5: 15 };
@@ -3890,7 +3891,7 @@
         closeBottles();
         if (name === 'league' && !leagueOpen()) {
             closePanel();
-            showToast(`🔒 Reyting ${LEAGUE_UNLOCK} ta o'pishdan keyin ochiladi (${window.API_ON ? (window.__lgDone || 0) : myKisses}/${LEAGUE_UNLOCK})`);
+            showLeagueLocked(window.API_ON ? (window.__lgDone || 0) : myKisses + myGifts, LEAGUE_UNLOCK);
             return;
         }
         if (openPanelName === name) { closePanel(); return; }
@@ -6023,6 +6024,12 @@
             return;
         }
 
+        const toOthers = list.filter(i => i !== 0).length;
+        if (!window.API_ON && toOthers) {
+            const wasOpen = leagueOpen();
+            myGifts += toOthers;
+            if (!wasOpen && leagueOpen()) { closeGiftMenu(); updateHud(); showLeagueIntro(); }
+        }
         me.hearts -= total;                         // tepadagi ❤️ dan ayriladi (narx × qabul qiluvchilar soni)
         if (g.icon === 'png_dice') {   // zar: ochiq sovg'alardan bittasi tasodifiy tanlanadi
             me.giftsSent = (me.giftsSent || 0) + list.length;
@@ -8720,6 +8727,23 @@ const REF_OFFER_END = '';
 @keyframes lgiList{from{translate:0 -100%}}
 </style>
 <script>
+// Liga hali yopiq: "!" turgan kubok bosilganda chiqadigan oyna
+function showLeagueLocked(done, need) {
+    if (document.getElementById('lgIntro')) return;
+    const d = document.createElement('div');
+    d.id = 'lgIntro';
+    d.innerHTML = `<div class="c" style="position:relative;width:82%;max-width:330px">
+        <span class="q" style="position:absolute;left:14px;top:6px;font:700 24px sans-serif;color:#c4c7cc;cursor:pointer">?</span>
+        <span class="x" style="position:absolute;right:-10px;top:-12px;width:34px;height:34px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.25);font:700 20px/34px sans-serif;color:#8fc934;cursor:pointer">✕</span>
+        <small>Yog'och ligasi</small><img src="${LG_CUPS[0]}" alt="">
+        <p>Musobaqada qatnashish uchun boshqa o'yinchiga ${need} marta sovg'a yuboring yoki o'pishing</p>
+        <p style="color:#999;font-size:12px">${Math.min(done, need)}/${need}</p><button>OK</button></div>`;
+    const close = () => { d.classList.add('out'); setTimeout(() => d.remove(), 200); };
+    d.onclick = e => { e.stopPropagation(); if (e.target === d) close(); };
+    d.querySelector('button').onclick = d.querySelector('.x').onclick = close;
+    d.querySelector('.q').onclick = () => showToast("O'pish va sovg'alar ligani ochadi");
+    document.querySelector('.app-screen').appendChild(d);
+}
 // Liga birinchi marta ochilganda: tepadan tushadigan oyna, "Ligaga!" bosilsa ro'yxat tepadan kiradi
 function showLeagueIntro() {
     if (document.getElementById('lgIntro')) return;
