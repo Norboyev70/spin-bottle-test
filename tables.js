@@ -325,6 +325,9 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     if (!text || now - c.lastChat < 600) return;
     c.lastChat = now;
     const m = { id: c.id, name: c.name, img: c.img, text, ts: now };
+    // javob (reply): kimga va qaysi xabarga yozilgani
+    const r = msg.reply;
+    if (r && typeof r.name === 'string' && typeof r.text === 'string') m.reply = { name: r.name.slice(0, 40), text: r.text.slice(0, 300) };
     t.chat.push(m); if (t.chat.length > 40) t.chat.shift();
     cast(t, { t: 'chat', m });
   }
