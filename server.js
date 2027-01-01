@@ -565,6 +565,36 @@ app.post('/api/report', auth, (req, res) => {
   res.json({ ok: true });
 });
 const nameOf = id => (q.get.get(id) || {}).name || 'ID ' + id;
+
+// ---------- Adminga murojaat: bazaga yoziladi va bot orqali Bosh liderga yuboriladi ----------
+db.exec('CREATE TABLE IF NOT EXISTS support (mid INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, username TEXT, text TEXT NOT NULL, ts INTEGER NOT NULL, admin_msg INTEGER)');
+async function forwardSupport(m) {
+  const who = `${nameOf(m.user_id)}${m.username ? ' (@' + m.username + ')' : ''}\nID: ${m.user_id}`;
+  try {
+    const j = await tgApi('sendMessage', { chat_id: ADMIN_ID, text: `✉️ Murojaat\n${who}\n\n${m.text}\n\nJavob berish uchun shu xabarga "Reply" qiling.` });
+    if (j.ok) db.prepare('UPDATE support SET admin_msg = ? WHERE mid = ?').run(j.result.message_id, m.mid);
+    else console.warn('murojaat:', j.description);
+  } catch (e) { console.warn('murojaat:', e.message); }
+}
+// Yetib bormaganlar qayta yuboriladi
+setInterval(() => db.prepare('SELECT * FROM support WHERE admin_msg IS NULL ORDER BY mid LIMIT 10').all().forEach(forwardSupport), 5 * 60000).unref();
+app.post('/api/support', auth, (req, res) => {
+  const id = req.tg.id, text = String((req.body && req.body.text) || '').trim().slice(0, 1000), now = Date.now();
+  if (!text) return res.status(400).json({ error: 'bad request' });
+  const last = db.prepare('SELECT ts FROM support WHERE user_id = ? ORDER BY mid DESC LIMIT 1').get(id);
+  if (last && now - last.ts < 60000) return res.json({ ok: false, wait: true });
+  const username = req.tg.username || null;
+  const mid = db.prepare('INSERT INTO support (user_id, username, text, ts) VALUES (?,?,?,?)').run(id, username, text, now).lastInsertRowid;
+  forwardSupport({ mid, user_id: id, username, text });
+  res.json({ ok: true });
+});
+// Admin botda "Reply" qilsa, javob o'yinchiga boradi
+async function answerSupport(msg) {
+  const m = db.prepare('SELECT user_id FROM support WHERE admin_msg = ?').get(msg.reply_to_message.message_id);
+  if (!m) return;
+  const j = await tgApi('sendMessage', { chat_id: m.user_id, text: `👑 Admin javobi:\n\n${msg.text}` });
+  await tgApi('sendMessage', { chat_id: ADMIN_ID, text: j.ok ? '✅ Javob yuborildi' : "❌ Yuborilmadi: o'yinchi botni ishga tushirmagan yoki bloklagan" });
+}
 // Admin so'ragan yurak Bosh lider tasdiqlaguncha shu yerda kutadi
 db.exec('CREATE TABLE IF NOT EXISTS heart_requests (rid INTEGER PRIMARY KEY AUTOINCREMENT, by_id INTEGER NOT NULL, target_id INTEGER NOT NULL, delta INTEGER NOT NULL, ts INTEGER NOT NULL)');
 // So'rov bir marta hal qilinadi: o'chirish va yurak yozish birga bajariladi
@@ -688,6 +718,8 @@ app.post('/tg-webhook', async (req, res) => {
     if (pc) {
       const ok = !!valid(pc.invoice_payload, pc.from && pc.from.id, pc.total_amount, pc.currency);
       await tgApi('answerPreCheckoutQuery', ok ? { pre_checkout_query_id: pc.id, ok: true } : { pre_checkout_query_id: pc.id, ok: false, error_message: "To'lovni tekshirib bo'lmadi. Qayta urinib ko'ring." });
+    } else if (u.message && u.message.from && u.message.from.id === ADMIN_ID && u.message.reply_to_message && u.message.text) {
+      await answerSupport(u.message);
     } else if (sp) {
       const from = u.message.from && u.message.from.id, p = valid(sp.invoice_payload, from, sp.total_amount, sp.currency);
       if (p) creditPayment(sp.telegram_payment_charge_id, p.uid, p.hearts, sp.total_amount, sp.currency);
