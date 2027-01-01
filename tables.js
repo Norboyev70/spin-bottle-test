@@ -230,7 +230,7 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     castTable(t);
     if ((t.phase === 'spin' || t.phase === 'choose') && inMatch) abort(t);
     else if (t.phase === 'await' && t.turn === seat) { t.turn = nextSeat(t, seat); ensureTurn(t); }
-    else if (members(t).length < 2) ensureTurn(t);
+    else if (t.phase === 'await' && !mixed(t)) ensureTurn(t);
   }
 
   // ---------- O'yin: navbat → shisha → tanlov → natija ----------
@@ -238,9 +238,11 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     for (let k = 1; k <= SEATS; k++) { const s = ((from - 1 + k) % SEATS) + 1; if (t.seats[s]) return s; }
     return null;
   }
+  // O'yin faqat stolda ham yigit, ham qiz bo'lganda yuradi
+  const mixed = t => new Set(members(t).map(c => c.gender)).size > 1;
   function ensureTurn(t) {
     clearTimeout(t.timer); t.match = null;
-    if (members(t).length < 2) { t.phase = 'idle'; t.turn = null; t.deadline = 0; cast(t, { t: 'turn', seat: null }); return; }
+    if (!mixed(t)) { t.phase = 'idle'; t.turn = null; t.deadline = 0; cast(t, { t: 'turn', seat: null }); return; }
     if (!t.turn || !t.seats[t.turn]) t.turn = nextSeat(t, t.turn || 0);
     t.phase = 'await'; t.deadline = Date.now() + AWAIT_MS;
     cast(t, { t: 'turn', seat: t.turn, ms: AWAIT_MS });
@@ -251,10 +253,9 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     clearTimeout(t.timer);
     const p1 = t.seats[t.turn];
     if (!p1) return ensureTurn(t);
-    const others = members(t).filter(c => c !== p1);
-    if (!others.length) return ensureTurn(t);
-    const opposite = others.filter(c => c.gender && p1.gender && c.gender !== p1.gender);   // qoida: avval qarama-qarshi jins
-    const p2 = rand(opposite.length ? opposite : others);
+    const opposite = members(t).filter(c => c.gender !== p1.gender);   // qoida: faqat qarama-qarshi jins
+    if (!opposite.length) return ensureTurn(t);
+    const p2 = rand(opposite);
     t.match = { p1: p1.seat, p2: p2.seat, c1: null, c2: null, b1: null, b2: null, step: 1 };
     t.phase = 'spin';
     cast(t, { t: 'spin', from: p1.seat, to: p2.seat });
@@ -443,7 +444,8 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     if (typeof msg.flag === 'string') c.flag = msg.flag.slice(0, 8);
     if (msg.frame === null || Number.isInteger(msg.frame)) c.frame = msg.frame;
     if (typeof msg.name === 'string' && msg.name.trim()) c.name = msg.name.trim().slice(0, 40);
-    const t = tables.get(c.tableId); if (t) castTable(t);
+    const t = tables.get(c.tableId);
+    if (t) { castTable(t); if (t.phase === 'idle' || (t.phase === 'await' && !mixed(t))) ensureTurn(t); }
   }
 
   // ---------- Ulanish ----------
