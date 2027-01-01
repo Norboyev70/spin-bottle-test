@@ -49,6 +49,44 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
   // Boost faqat zaxirada bo'lsa hisoblanadi va zaxiradan ayriladi
   const useBoost = (id, b) => ({ kiss: b.kiss && take.kiss.run(id).changes === 1, double: b.double && take.double.run(id).changes === 1 });
 
+  // ---------- Sovg'a qulflari (index.html dagi LOCK_LIST bilan bir xil bo'lishi SHART) ----------
+    const LOCK_LIST = [
+        // o'pich
+        ...Object.entries({ lemonwater: 150, strawhat: 250, weddingring1: 550, weddingring2: 550, weddingring3: 550, weddingring4: 550, latte: 750, tarhun: 1750, cappy: 2150, piratehat: 3050, kotelok: 4150, daiquiri: 4750, pilotka: 5350, rasta: 7750, oscar: 8350, pacifier: 8950, jackbox: 10150, napoleon: 10750, poison: 11350, musketeer: 11950, turban: 13150, mic: 13750, voodoo: 14350, jam: 14950, chili: 15550, colander: 16150, genie: 16750, martini: 17350, orangecocktail: 17950, spartan: 18550, pearlshell: 19150, tophat: 19750, icecrown: 20350, hookah: 21050, feather: 21850, bosscap: 22750, brandy: 23750, dollar: 24850, grapecocktail: 27350, bunny: 28750, cocktailstar: 37250, candyheartcup: 41350, hamburger: 43550, clutch: 45850, fries: 48250 }).map(([k, n]) => [k, 'kiss', n]),
+        // VIP
+        ...['viplovering', 'vipgold', 'viproses', 'viplegbox', 'vipkalash', 'vipchampagne', 'blackrose', 'blackcrown', 'blackring'].map(k => [k, 'vip', 2]),
+        // DJ ball
+        ['noteshatw', 'dj', 150], ['bucketnote', 'dj', 150], ['grandpiano', 'dj', 350], ['harpgold', 'dj', 1500], ['drumpurple', 'dj', 6000], ['maracas2', 'dj', 12000],
+        // hayrat narxi
+        ['lovepack', 'adm', 10], ['earrbox', 'adm', 15], ['redheart', 'adm', 25], ['redheels2', 'adm', 40], ['heartglasses', 'adm', 65], ['rose2', 'adm', 100], ['bandageheart', 'adm', 200], ['heartred', 'adm', 350], ['fireheart', 'adm', 500],
+        // muhimlik
+        ['pinkheartbow', 'imp', 10], ['pants1', 'imp', 25], ['bra1', 'imp', 45], ['furhandcuffs', 'imp', 70], ['mousemask', 'imp', 100], ['studheels', 'imp', 150], ['leatherbra', 'imp', 450], ['leathergag1', 'imp', 1300],
+        // "Eng hissiyotli" reytingi
+        ['wholeegg', 'rate', 100], ['manygifts1', 'rate', 1700], ['snakepot', 'rate', 3500], ['prankbox', 'rate', 120000],
+        // yutuqlar: [sovg'a, 'ach', daraja, yutuq nomi]
+        ['ringiy', 'ach', 1, 'Zargar'], ['ringflower', 'ach', 2, 'Zargar'], ['ringwhite', 'ach', 3, 'Zargar'], ['goldsignet', 'ach', 4, 'Zargar'],
+        ['starbucks', 'ach', 5, "Qahvaxo'r"], ['alarmclock', 'ach', 1, 'Guru'], ['rolexwhite', 'ach', 2, 'Guru'], ['rolexblack', 'ach', 3, 'Guru'], ['watch', 'ach', 1, 'Doimiy mehmon']
+    ];
+  // 'vip' bu yerda tekshirilmaydi: VIP_ONLY alohida
+  const GIFT_LOCK = new Map(LOCK_LIST.filter(x => x[1] !== 'vip').map(([k, t, n, a]) => ['png_' + k, { t, n, a }]));
+  const ACH_LEVELS = {
+    'Guru': { lv: [30, 90, 365], v: a => a.days },
+    'Doimiy mehmon': { lv: [10, 20, 30], v: a => a.run },
+    'Zargar': { lv: [5, 10, 20, 50], v: a => sentOf(a, ['weddingring1', 'weddingring2', 'weddingring3', 'weddingring4']) },
+    "Qahvaxo'r": { lv: [1, 3, 5, 10, 20], v: a => sentOf(a, ['latte', 'coffeephoto', 'starbucks']) }
+  };
+  const sentOf = (a, list) => list.reduce((t, k) => t + (a.sent['png_' + k] || 0), 0);
+  const STATS = {
+    kiss: id => q.get.get(id).kisses,
+    dj: id => q.get.get(id).music || 0,
+    rate: id => q.get.get(id).smiles || 0,
+    adm: id => (db.prepare('SELECT value - 1 v FROM fans WHERE owner_id = ? AND holder_id IS NOT NULL AND value > 1').get(id) || { v: 0 }).v,
+    imp: id => db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ?').get(id).v,
+    ach: (id, L) => { const d = ACH_LEVELS[L.a], v = d.v(ach.get(id)); return d.lv.filter(x => v >= x).length; }
+  };
+  // Adminlar uchun hammasi ochiq (klientdagidek)
+  const statLocked = (id, icon) => { const L = GIFT_LOCK.get(icon); return !!L && !isAdmin(id) && STATS[L.t](id, L) < L.n; };
+
   // To'lov cheklari: server.js pul yechgach yozadi, stolga yuborilganda bir marta ishlatiladi
   const receipts = new Map();   // "userId|nima" -> [muddati]
   const fresh = key => (receipts.get(key) || []).filter(exp => exp > Date.now());
@@ -300,6 +338,8 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     if (icon === 'png_dice') return onDice(c, t, to);
     if (VIP_ONLY.includes(icon) && !isAdmin(c.id)) return send(c, { t: 'gift_fail' });
     if (LG.includes(icon) && !lgOpen(c.id)) return send(c, { t: 'gift_fail' });
+    if (PREMIUM_ONLY.includes(icon) && !isAdmin(c.id) && !(q.get.get(c.id) || {}).is_premium) return send(c, { t: 'gift_lock', m: "⭐ Bu sovg'a faqat Telegram Premium foydalanuvchilari uchun" });
+    if (statLocked(c.id, icon)) return send(c, { t: 'gift_lock', m: "🔒 Bu sovg'a hali ochilmagan" });
     if (LIPS.includes(icon)) {
       to = to.filter(s => usePaid(c.id, 'lip:' + t.seats[s].id + ':' + icon));
       if (!to.length) return;
@@ -333,7 +373,7 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
   function onDice(c, t, to) {
     const u = db.prepare('SELECT is_premium FROM users WHERE id = ?').get(c.id);
     const vip = (u && u.is_premium) || c.id === (Number(process.env.ADMIN_ID) || 8711342484) || db.prepare('SELECT 1 FROM admins WHERE id = ?').get(c.id);
-    const pool = GIFTS.map((g, n) => n).filter(n => !NO_DICE.includes(GIFTS[n][0]) && (!LG.includes(GIFTS[n][0]) || lgOpen(c.id)) && (vip || !PREMIUM_ONLY.includes(GIFTS[n][0])) && (isAdmin(c.id) || !VIP_ONLY.includes(GIFTS[n][0])));
+    const pool = GIFTS.map((g, n) => n).filter(n => !NO_DICE.includes(GIFTS[n][0]) && (!LG.includes(GIFTS[n][0]) || lgOpen(c.id)) && (vip || !PREMIUM_ONLY.includes(GIFTS[n][0])) && (isAdmin(c.id) || !VIP_ONLY.includes(GIFTS[n][0])) && !statLocked(c.id, GIFTS[n][0]));
     const total = GIFTS.find(g => g[0] === 'png_dice')[1] * to.length;
     if (!pay.run(total, c.id, total).changes) return send(c, { t: 'gift_fail' });
     // har bir qabul qiluvchiga boshqa sovg'a (takrorlanmaydi); yuborgan odam ham ko'radi
