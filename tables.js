@@ -2,7 +2,7 @@
 // Stollar: o'rindiqlar, navbat, shisha, tanlovlar, chat, sovg'alar va stol almashtirish (WebSocket, /ws)
 const { WebSocketServer } = require('ws');
 
-module.exports = function setupTables({ server, verifyInitData, db, q, ensureUser, awardKiss, addPts, kissPts }) {
+module.exports = function setupTables({ server, verifyInitData, db, q, ensureUser, awardKiss, addPts, kissPts, ach }) {
   const SEATS = 12;
   const TABLES = 100;        // stol raqamlari: 1..100
   const validTable = n => Number.isInteger(n) && n >= 1 && n <= TABLES;
@@ -237,6 +237,7 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     q.kiss.run(c.id); q.kissEv.run(c.id, Date.now());
     kissPts(c.id);
     c.session.kisses++; save(c);
+    ach.table(members(t));
     castStats(t);
   }
   function onChoice(c, msg) {
@@ -262,8 +263,11 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
   function finish(t, timedOut) {
     clearTimeout(t.timer);
     const m = t.match; t.phase = 'result'; t.deadline = 0;
+    if (!timedOut) for (const seat of [m.p1, m.p2]) { const c = t.seats[seat]; if (c) ach.round(c.id); }
     if (!timedOut && m.c1 === 'kiss' && m.c2 === 'kiss') {
       for (const [seat, b] of [[m.p1, m.b1], [m.p2, m.b2]]) { const c = t.seats[seat]; if (c) { awardKiss(c.id, 1); } }
+      if (t.seats[m.p1] && t.seats[m.p2]) ach.kiss(t.seats[m.p1], t.seats[m.p2]);
+      for (const s of [m.p1, m.p2]) { const c = t.seats[s]; if (c) send(c, { t: 'ach', ach: ach.get(c.id) }); }
       castStats(t);
     }
     const from = m.p1;
@@ -314,10 +318,13 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
       const g = t.seats[s].session.gifts;
       if (g[icon] || Object.keys(g).length < 40) g[icon] = (g[icon] || 0) + 1;
       save(t.seats[s]);
+      ach.gift(icon, c, t.seats[s]);
     }
     giftFeed.unshift({ table: t.id, ts: Date.now(), from: { id: c.id, name: c.name, img: c.img }, icon });
     giftFeed.length = Math.min(giftFeed.length, 40);
     cast(t, { t: 'gift', from: c.seat, to, k, icon }, skip);
+    ach.table(members(t));
+    for (const p of [c, ...to.map(s => t.seats[s])]) send(p, { t: 'ach', ach: ach.get(p.id) });
     castStats(t);
   }
   // Zar: 1 ❤️ (har bir qabul qiluvchi uchun), sovg'ani server tanlaydi — klient qimmatini o'zi tanlay olmaydi
@@ -340,6 +347,7 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     const now = Date.now();
     if (!title || now - (c.lastMusic || 0) < 3000 || !usePaid(c.id, 'music')) return;
     c.lastMusic = now;
+    ach.music(c.id);
     const to = Number.isInteger(msg.to) && t.seats[msg.to] ? msg.to : null;
     const m = { t: 'music', from: c.seat, title, vid, to, one: !!msg.one };
     t.music = { m, by: { id: c.id, name: c.name, img: c.img }, toId: to ? t.seats[to].id : null, at: now };   // keyin kirganlar ham eshitishi uchun
@@ -412,6 +420,7 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
         if (!user || !Number.isFinite(user.id)) return ws.close(4003, 'auth');
         clearTimeout(helloTimer);
         ensureUser(user, msg.start_param);
+        ach.visit(user.id);
         const old = online.get(user.id);
         if (old) { leave(old); old.ws.close(4000, 'replaced'); }
         const row = q.get.get(user.id);
@@ -424,6 +433,8 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
         const first = back && members(back).length < SEATS ? back : (pickOther(null, c.id) || createTable(null, c.id));
         if (!first) { send(c, { t: 'toast', m: "Hamma stollar to'la, birozdan keyin kiring" }); return ws.close(4004, 'full'); }
         join(c, first);
+        c.since = Date.now();
+        send(c, { t: 'ach', ach: ach.get(c.id) });
         return;
       }
       // Ulanib turgan o'yinchi bloklansa, darhol uziladi
@@ -455,5 +466,9 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
     ws.on('error', () => {});
   });
   setInterval(() => wss.clients.forEach(ws => { if (!ws.isAlive) return ws.terminate(); ws.isAlive = false; ws.ping(); }), 25000).unref();
+  // Uzluksiz o'yin daqiqalari va kun almashishi
+  setInterval(() => {
+    for (const c of online.values()) { ach.visit(c.id); ach.minutes(c.id, Math.floor((Date.now() - c.since) / 60000)); send(c, { t: 'ach', ach: ach.get(c.id) }); }
+  }, 60000).unref();
   return { refreshKisses, paid };
 };
