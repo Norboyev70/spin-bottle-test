@@ -2,7 +2,7 @@
 // Liga: 00:00 (Toshkent) da yopiladi; 20 talik guruhlar; 1–4 yuqoriga, 5–10 qoladi, 11+ pastga
 module.exports = function setupLeague({ app, auth, db, q, env }) {
   const DAY = 86400000, TZ = Number(env.TZ_OFFSET_HOURS ?? 5) * 3600000;
-  const OPEN_KISSES = 5, GROUP = 20, TOP = 3, LIMIT = 500;   // TOP: 0 Yog'och, 1 Tosh, 2 Temir, 3 Po'lat
+  const OPEN_KISSES = 5, GROUP = 20, TOP = 4, LIMIT = 500;   // TOP: 0 Yog'och, 1 Tosh, 2 Temir, 3 Po'lat, 4 Bronza
   const PRIZES = [4, 3, 2, 1, 1, 1, 1, 1, 1, 1];
   const cols = db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
   for (const [c, d] of [['league', 0], ['lg_day', 0], ['lg_no', 0], ['lg_at', 0], ['lg_extra', 0], ['x2_until', 0], ['b_plus5', 15], ['lg_gifts', 0], ['lg_sent', 0]])
