@@ -106,6 +106,7 @@ function state(id) {
     invited: q.invited.get(id).c, earned: q.earned.get(id).s,
     bottles: db.prepare('SELECT bottle FROM bottles WHERE user_id = ?').all(id).map(r => r.bottle),
     streak: streakOf(u),
+    ach: ach.get(id),
     link: linkFor(id), dailyReadyAt: u.daily_at ? u.daily_at + DAY : 0,
     music: u.music || 0, smiles: u.smiles || 0, giftsTotal: u.gifts_total || 0,
     kissRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE kisses > ?').get(u.kisses).c,
@@ -147,6 +148,8 @@ app.disable('x-powered-by');
 app.use((_, res, next) => { res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' }); next(); });
 app.use(express.json({ limit: '10kb' }));
 
+const ach = require('./ach')(db);
+
 // Foydalanuvchini bazaga yozadi / yangilaydi. Referal faqat YANGI o'yinchi uchun hisoblanadi, o'zini o'zi taklif qila olmaydi
 function ensureUser(t, startParam) {
   const name = cleanName([t.first_name, t.last_name].filter(Boolean).join(' ') || t.username) || 'Player';
@@ -163,6 +166,7 @@ function ensureUser(t, startParam) {
 }
 app.post('/api/me', auth, (req, res) => {
   ensureUser(req.tg, req.body && req.body.start_param);
+  ach.visit(req.tg.id);
   res.json(state(req.tg.id));
 });
 
@@ -732,7 +736,7 @@ else app.get(['/', '/index.html'], (_, res) => res.sendFile(path.join(__dirname,
 app.use((err, req, res, next) => { console.error(err); res.status(err.status || 500).json({ error: 'server_error' }); });
 const server = app.listen(PORT, () => console.log(`Server tayyor: http://localhost:${PORT} | baza: ${path.resolve(env.DB_FILE || './data.sqlite')} | o'yinchilar: ${db.prepare('SELECT COUNT(*) c FROM users').get().c}`));
 const verifyActive = d => { const u = verifyInitData(d); return u && !isBanned(u.id) ? u : null; };
-const tables = require('./tables')({ server, verifyInitData: verifyActive, DEV_MODE: false, db, q, ensureUser, awardKiss, addPts, kissPts, giftSent, state, DAY });
+const tables = require('./tables')({ server, verifyInitData: verifyActive, DEV_MODE: false, db, q, ensureUser, awardKiss, addPts, kissPts, giftSent, state, ach, DAY });
 checkSeason();
 
 // O'chib qolgan paytda kutib qolgan o'pishlar yoziladi
