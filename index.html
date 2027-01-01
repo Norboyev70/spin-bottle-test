@@ -2003,6 +2003,36 @@
         <div class="td-body" id="tableDialogBody"></div>
     </div>
 
+    <script>
+// Menyu chizilishidan oldin e'lon qilinadi: o'yin to'liq yuklanmasa ham tugma ishlaydi
+window.contactAdmin = () => {
+  const menu = document.getElementById('mainMenu');
+  if (menu) menu.classList.remove('open');
+  if (document.getElementById('supDlg')) return;
+  const d = document.createElement('div');
+  d.id = 'supDlg';
+  d.style.cssText = 'position:fixed;inset:0;z-index:99996;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:60px 16px';
+  d.innerHTML = `<div style="width:min(92vw,380px);background:#fff;border-radius:16px;padding:14px;color:#444">
+    <b>✉️ Adminga murojaat</b>
+    <textarea maxlength="1000" rows="5" placeholder="Xabaringizni yozing..." style="box-sizing:border-box;width:100%;margin:10px 0;padding:10px;font:15px sans-serif;border:1px solid #ccc;border-radius:10px"></textarea>
+    <div data-msg style="min-height:18px;font-size:13px;color:#d33"></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end">
+      <button data-no style="border:0;border-radius:8px;padding:10px 18px;background:#eee">Yopish</button>
+      <button data-yes style="border:0;border-radius:8px;padding:10px 18px;background:#8cc63f;color:#fff;font-weight:700">Yuborish</button></div></div>`;
+  const area = d.querySelector('textarea'), msg = d.querySelector('[data-msg]'), btn = d.querySelector('[data-yes]');
+  d.querySelector('[data-no]').onclick = () => d.remove();
+  btn.onclick = async () => {
+    const text = area.value.trim();
+    if (!text) { msg.textContent = 'Avval xabar yozing'; return; }
+    btn.disabled = true; msg.textContent = 'Yuborilmoqda…';
+    const r = window.apiCall ? await window.apiCall('support', { text }) : null;
+    btn.disabled = false;
+    if (r && r.ok) { area.value = ''; btn.style.display = 'none'; area.style.display = 'none'; msg.style.color = '#4a8a1a'; msg.textContent = "Xabaringiz qabul qilindi. Javob bot orqali keladi."; }
+    else msg.textContent = r && r.wait ? "1 daqiqadan keyin qayta yuboring" : "Yuborilmadi. Internetni tekshirib, qayta urinib ko'ring";
+  };
+  document.body.appendChild(d);
+};
+</script>
     <div class="main-menu" id="mainMenu">
         <div class="main-menu-item" onclick="menuGo('achievements')"><span class="ic">🏅</span>Yutuqlar</div>
         <div class="main-menu-item" onclick="menuGo('kisses')"><span class="ic">🏆</span>Reyting</div>
@@ -7921,6 +7951,7 @@
         window.mpTapBottle = function () {
             if (isSpinning) return;
             if (players.length < 2) { showToast("Boshqa o'yinchilar kutilmoqda…"); return; }
+            if (!mixed()) { showToast(`${players[0].gender === 'F' ? 'Yigitlar' : 'Qizlar'} kutilmoqda…`); return; }
             if (turnSeat === mySeat) send({ t: 'spin' });
             else if (turnSeat != null && bySeat(turnSeat)) showToast(`Hozir ${bySeat(turnSeat).name}ning navbati`);
         };
@@ -7988,7 +8019,13 @@
         }
         function flush() { if (pending && !busy()) { const p = pending; pending = null; applyTable(p); } }
 
+        // Faqat yigit + qiz juftligi o'ynaydi. Bir xil jinsli raund ko'rsatilmaydi
+        let skipRound = false;
+        const sameSex = (a, b) => !!a && !!b && (a.gender === 'F') === (b.gender === 'F');
+        const mixed = () => players.some(p => p.gender === 'F') && players.some(p => p.gender !== 'F');
         function onMsg(m) {
+            if (skipRound && (m.t === 'choice' || m.t === 'timeout')) return;
+            if (m.t === 'turn' || m.t === 'abort' || m.t === 'table') skipRound = false;
             switch (m.t) {
                 case 'table': if (window.MP && tableId === m.id && busy()) { pending = m; mySeat = m.me; } else { pending = null; applyTable(m); } if (window.__splashReady) window.__splashReady(); break;
                 case 'chat_hist': chats.general = m.msgs.map(x => ({ name: cleanName(x.name), img: cleanImg(x.img), text: x.text, music: x.music || null, reply: x.reply || null })); if (window._ytBarEl) { window._ytBarList = chats.general; window._ytBarAfter = chats.general.length; } if (currentTab === 'general') renderChat(); break;
@@ -8007,8 +8044,8 @@
                     renderPlayers();
                     break;
                 }
-                case 'spin': { const f = idxOf(m.from), t = idxOf(m.to); if (f < 0 || t < 0) break; isSpinning = false; spin({ from: f, to: t }); break; }
-                case 'stage': { const a = bySeat(m.p1), b = bySeat(m.p2); if (a && b) { isSpinning = true; showCenterStage(a, b); } break; }
+                case 'spin': { const f = idxOf(m.from), t = idxOf(m.to); if (f < 0 || t < 0) break; if (sameSex(players[f], players[t])) { skipRound = true; break; } isSpinning = false; spin({ from: f, to: t }); break; }
+                case 'stage': { const a = bySeat(m.p1), b = bySeat(m.p2); if (sameSex(a, b)) { skipRound = true; break; } if (a && b) { isSpinning = true; showCenterStage(a, b); } break; }
                 case 'choice': window.__mpApply = true; try { makeChoice(m.v, false); } finally { window.__mpApply = false; } break;
                 case 'timeout': {
                     stopChoiceTimer(); activeMatch.made = [m.c1, m.c2]; activeMatch.timedOut = true; window.__mpApply = true;
@@ -8693,15 +8730,6 @@ return{PRIZES,PACKS,pick,setWinner:winner,
   setTimeout(() => call('season'), 2500);
   setInterval(() => call('season'), 120000);   // shapaloq/ehtiros sonini serverdan olish
 })();
-</script>
-<script>
-const ADMIN_USERNAME = 'Norboyev70';
-window.contactAdmin = () => {
-  const tg = window.Telegram && window.Telegram.WebApp;
-  if (!ADMIN_USERNAME) { location.href = 'tg://user?id=8711342484'; return; }
-  const url = 'https://t.me/' + ADMIN_USERNAME;
-  if (tg && tg.openTelegramLink) tg.openTelegramLink(url); else window.open(url, '_blank');
-};
 </script>
 <script>
 (function () {
