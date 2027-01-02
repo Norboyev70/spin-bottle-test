@@ -3610,13 +3610,16 @@ window.contactAdmin = () => {
         openPrivateChat(name);
     }
 
-    function openPrivateChat(name) {
+    function openPrivateChat(name) {   // xabar umumiy chatga "Ism, ..." ko'rinishida yoziladi
         if (name === players[0].name) return; // o'zingizga yozib bo'lmaydi
         if (isBlockedIdx(players.findIndex(x => x.name === name))) { showToast("🚫 Bu o'yinchi bloklangan"); return; }
-        dmTarget = name;
-        if (!chats.dm[name]) chats.dm[name] = [];
-        setActiveTab('dm');
-        document.getElementById('chatInput').focus();
+        dmTarget = null;
+        replyMsg = null;
+        setActiveTab('general');
+        const input = document.getElementById('chatInput');
+        input.value = name + ', ';
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
     }
 
     // Har bir ismga o'z rangi (skrinshotdagidek: binafsha, ko'k, to'q sariq...)
@@ -3789,7 +3792,19 @@ window.contactAdmin = () => {
 
             row.appendChild(img);
             row.appendChild(bubble);
-            if (currentTab === 'general' && msg.name !== players[0].name) { row.style.cursor = 'pointer'; row.onclick = () => startReply(msg); }
+            if (currentTab === 'general' && msg.name !== players[0].name) {
+                // nikga bosilsa pastga "Nik, " yoziladi
+                if (!msg.sticker) { sender.style.cursor = 'pointer'; sender.onclick = () => openPrivateChat(msg.name); }
+                // menga yozilgan xabar yonida strelka: bosilsa javob yozish boshlanadi
+                if (!msg.sticker && (msg.text.startsWith(players[0].name + ',') || (msg.reply && msg.reply.name === players[0].name))) {
+                    const ar = document.createElement('button');
+                    ar.setAttribute('aria-label', 'Javob yozish');
+                    ar.style.cssText = 'align-self:flex-end;flex:none;width:34px;height:34px;margin-left:-6px;border:0;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.15);cursor:pointer;padding:6px';
+                    ar.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#7cb82f" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M10 5L3 11.500 10 18v-4c5 0 8 1.500 11 5 0-6-3-10-11-10z"/></svg>';
+                    ar.onclick = () => openPrivateChat(msg.name);
+                    row.appendChild(ar);
+                }
+            }
             feed.appendChild(row);
         });
         if (_barHere && window._ytBarAfter >= _curList.length) feed.appendChild(window._ytBarEl);
@@ -6173,7 +6188,7 @@ window.contactAdmin = () => {
     const giftPos = icon => icon === 'png_dice' ? -1 : LOCK_POS.get(icon) || 0;
     let myVip = 0;   // VIP daraja (hozircha manbasi yo'q, 0)
     let myLikes = 0, myCollect = 0;   // hayrat narxi va muhimlik (serverdan)
-    const LOCK_NAME = { kiss: "o'pish", adm: 'hayrat narxi', dj: 'DJ ball', rate: '"Eng hissiyotli" balli', imp: 'muhimlik darajasi', vip: 'VIP daraja' };
+    const LOCK_NAME = { kiss: "o'pish", adm: 'yoqtirish', dj: 'DJ ball', rate: '"Eng hissiyotli" balli', imp: 'yoqtirish', vip: 'VIP daraja' };
     const myStats = {
         kiss: () => myKisses,
         adm: () => window.API_ON ? myLikes : (admirers[0] && admirers[0].taken ? admirers[0].value - 1 : 0),
@@ -6200,10 +6215,10 @@ window.contactAdmin = () => {
     // Qulflangan sovg'a oynasi: rasm, tushuntirish, jarayon chizig'i
     const LOCK_UI = {
         kiss: ["o'pich", '💋', "O'yinda boshqalar bilan o'pishing: har bir o'pich hisobga qo'shiladi."],
-        adm: ['hayrat', '❤️', "O'yinchilar sizni qancha qimmatga yoqtirsa, hayrat narxi shuncha oshadi."],
+        adm: ['yoqtirish', '❤️', "O'yinchilar sizni qancha qimmatga yoqtirsa, yoqtirish soningiz shuncha oshadi."],
         dj: ['DJ ball', '🎵', "Stolga qo'shiq qo'yib DJ ball yig'ing."],
         rate: ['his-tuyg\u2018u balli', '😊', "\"Eng hissiyotli\" reytingida ball to'plang."],
-        imp: ['muhimlik', '⭐', "Boshqa o'yinchilarni yoqtirib oling: muhimlik darajangiz oshadi."],
+        imp: ['yoqtirish', 'pair', "Boshqa o'yinchilarni yoqtirib oling: yoqtirish soningiz oshadi."],
         vip: ['VIP daraja', '👑', "Bu sovg'a VIP darajadagi o'yinchilar uchun."],
         ach: ['yutuq', '🏆', "Yutuqlar bo'limidagi kerakli darajaga yeting."]
     };
@@ -6225,7 +6240,7 @@ window.contactAdmin = () => {
             <div data-pic style="height:64px;margin:4px 0;display:flex;align-items:center;justify-content:center;filter:grayscale(1);zoom:1.3">${sticker ? sticker.pic : gHTML(icon)}</div>
             <div style="font-size:16px;line-height:1.4">${text}</div>
             ${x ? `<div style="height:8px;margin:10px 14px 6px;background:#eee;border-radius:4px;overflow:hidden"><div style="height:100%;width:${Math.max(3, Math.min(100, x.have / x.n * 100))}%;background:#999;border-radius:4px"></div></div>
-            <div style="font-size:18px">${ui[1]} <b>${x.have}</b>/${x.n}</div>` : ''}
+            <div style="font-size:18px">${ui[1] === 'pair' ? kbIco({ ic: 'pair' }, false) : ui[1]} <b>${x.have}</b>/${x.n}</div>` : ''}
             <div data-more style="display:none;margin-top:10px;font-size:14px;color:#666">${ui[2]}</div>
             <div style="display:flex;gap:24px;justify-content:center;margin-top:10px">
                 <button data-ok style="${btn}border:1px solid #8cc63f;background:#fff;color:#8cc63f">Yaxshi</button>
