@@ -1837,7 +1837,31 @@
         .top-action-bar .top-pill { position:absolute; left:50%; top:calc(100% - 5px); transform:translateX(-50%); min-width:34px; height:14px; padding:0 5px; box-sizing:border-box; border-radius:7px; background:#fff; color:#888; font:500 9px/14px sans-serif; text-align:center; text-shadow:none; z-index:2; }
         .top-action-bar .table-round-bg .table-round-text { display:flex; flex-direction:column; align-items:flex-end; line-height:13px; }
     .top-action-bar .table-round-bg .table-round-text span { font:500 11px/13px sans-serif !important; opacity:1 !important; }
-    </style>
+    #lkPanel{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;background:#f6f1e9;color:#222;padding-top:env(safe-area-inset-top,0)}
+#lkPanel [hidden]{display:none}
+.lk-badge{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#e5484d;border:2px solid #fff;color:#fff;font:700 12px/16px sans-serif;box-sizing:border-box;animation:lkBlink 1s ease-in-out infinite alternate}
+@keyframes lkBlink{to{opacity:.35;transform:scale(1.15)}}
+.fr-back{position:fixed;inset:0;z-index:99998;display:flex;align-items:center;justify-content:center;background:#0008;padding:20px}
+.fr-card{width:100%;max-width:300px;max-height:80vh;overflow:auto;background:#fff;color:#222;border-radius:22px;padding:20px;text-align:center}
+.fr-card img{width:110px;height:110px;border-radius:24px;object-fit:cover;display:block;margin:0 auto 10px}
+.fr-card b{font-size:19px}.fr-card p{margin:6px 0 16px;color:#666}
+.fr-card div{display:flex;flex-wrap:wrap;gap:8px}
+.fr-card button{flex:1;border:0;border-radius:12px;padding:12px;font-size:15px;font-weight:600}
+.fr-card .yes{background:#6cc36b;color:#fff}.fr-card .no{background:#e5484d;color:#fff}.fr-card .row{flex-basis:100%;background:#f4f4f4;text-align:left}
+.lk-top{display:flex;align-items:center;gap:10px;padding:12px;background:#6cc36b;color:#fff}
+.lk-top b{flex:1;font-size:18px}.lk-top img{width:36px;height:36px;border-radius:50%;object-fit:cover}
+.lk-top button{border:0;background:none;color:#fff;font-size:24px;min-width:32px}
+.lk-body{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.lk-note{align-self:center;text-align:center;font-size:13px;color:#777}
+.lk-msg{align-self:flex-start;max-width:78%;background:#fff;border-radius:16px;padding:9px 13px;overflow-wrap:anywhere}
+.lk-msg.me{align-self:flex-end;background:#d6f3c9}
+.lk-row{display:flex;gap:10px;align-items:center;border:0;background:#fff;border-radius:14px;padding:10px;text-align:left}
+.lk-row img{width:46px;height:46px;border-radius:50%}.lk-row span{flex:1;min-width:0;display:flex;flex-direction:column}
+.lk-row small{color:#888;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lk-row i{background:#e74c3c;color:#fff;border-radius:10px;padding:2px 8px;font-style:normal}
+.lk-form{display:flex;gap:8px;padding:10px 10px calc(10px + env(safe-area-inset-bottom,0))}
+.lk-form input{flex:1;min-width:0;border:0;border-radius:22px;padding:11px 15px;font-size:16px}
+.lk-form button{border:0;border-radius:50%;width:44px;background:#6cc36b;color:#fff;font-size:18px}
+</style>
     <!-- Telegram Mini App: foydalanuvchi ismi, rasmi va ID si shu yerdan olinadi (Telegramdan tashqarida e'tiborsiz qoladi) -->
     <script src="https://telegram.org/js/telegram-web-app.js" onload="window.__tgLoaded && window.__tgLoaded()"></script>
 <style id="noTapShadow">*,*::before,*::after{-webkit-tap-highlight-color:transparent}.player-node,.player-node *,.avatar-wrap,.avatar-frame{-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;outline:none}.player-node:focus,.player-node:active,.avatar-wrap:active,.avatar-frame:active{outline:none;background:none;box-shadow:none}img{-webkit-user-drag:none;-webkit-touch-callout:none}button,[onclick]{-webkit-tap-highlight-color:transparent}</style><style id="nickFix">/* nik avatar soyasida qolmasin */.player-node .avatar-frame{box-shadow:0 2px 5px rgba(0,0,0,.45)}.player-node .player-info{position:relative;z-index:5;overflow:visible;margin-top:3px;font-size:11.5px;text-shadow:0 0 2px rgba(0,0,0,.9),0 1px 1px rgba(0,0,0,.9)}.player-node .player-info span:last-child{padding:0 2px;line-height:1.3}.player-node .avatar-wrap{scale:1.07}.player-node .player-info{margin-top:0}</style>
@@ -4066,7 +4090,26 @@ window.contactAdmin = () => {
             ${recent}`;
     }
 
+    // O'yinga kirganda yoki yangi stolga o'tganda 🔄 tugmasi 10 soniya yopiq: ichida sanoq ko'rinadi
+    const REFRESH_LOCK_SEC = 10;
+    let refreshUntil = 0, refreshTimer = null, refreshIcon = '';
+    function lockRefresh() {
+        const btn = document.getElementById('refreshBtn');
+        if (!refreshIcon) refreshIcon = btn.innerHTML;
+        refreshUntil = Date.now() + REFRESH_LOCK_SEC * 1000;
+        clearInterval(refreshTimer);
+        const tick = () => {
+            if (document.getElementById('splash')) refreshUntil = Date.now() + REFRESH_LOCK_SEC * 1000;   // yuklanish ekrani yopilgach sanaladi
+            const left = Math.ceil((refreshUntil - Date.now()) / 1000);
+            if (left > 0) btn.innerHTML = `<b style="color:#fff;font-size:15px;text-shadow:0 1px 2px #0008">${left}</b>`;
+            else { clearInterval(refreshTimer); btn.innerHTML = refreshIcon; }
+        };
+        tick(); refreshTimer = setInterval(tick, 250);
+    }
+    lockRefresh();
+
     function openTableDialog() {
+        if (Date.now() < refreshUntil) return;
         const dlg = document.getElementById('tableDialog');
         if (dlg.classList.contains('open')) { closeTableDialog(); return; }
         closePanel();
@@ -5858,6 +5901,8 @@ window.contactAdmin = () => {
             ${i === 0 ? '' : `<div class="prof-menu" id="profMenu">
                 <div class="pm-x" onclick="toggleProfMenu()">✕</div>
                 <div class="pm-i" onclick="toggleBlock(${i})">${blk ? '✅ Blokdan chiqarish' : '✋ Bloklash'}</div>
+                <div class="pm-i" onclick="showFriends()">👥 Do'stlar ro'yxati</div>
+                <div class="pm-i" onclick="askFriend(${i})">🤝 ${frList[(players[i] || {}).id] ? "Do'stingiz ✓" : "Do'stlik taklifi — 100 ❤️"}</div>
                 <div class="pm-i" onclick="reportPlayer(${i}, 'photo')">🖼️ Rasm haqida shikoyat</div>
                 <div class="pm-i" onclick="reportPlayer(${i}, 'user')">⚠️ Foydalanuvchi haqida shikoyat</div>
             </div>`}
@@ -5908,6 +5953,14 @@ window.contactAdmin = () => {
                     </button>
                     <small>Chat</small>
                 </div>
+                ${i >= 0 ? `<div class="action-item">
+                    <button class="action-circle" style="background:#6cc36b;position:relative" onclick="openLichka(${i})" aria-label="Shaxsiy xabar">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M3 7l9 5 9-5"/>${(i === 0 || frList[(players[i] || {}).id]) ? '' : '<rect x="8.5" y="12" width="7" height="6" rx="1" fill="#fbbf24" stroke="none"/><path d="M10 12v-1a2 2 0 014 0v1"/>'}
+                        </svg>
+                        ${i > 0 && lkNew[(players[i] || {}).id] ? `<span class="lk-badge">${lkNew[players[i].id]}</span>` : ''}
+                    </button>
+                    <small>Lichka</small>
+                </div>` : ''}
             </div>`;
 
         showBio(i);
@@ -6080,6 +6133,139 @@ window.contactAdmin = () => {
         toggle.classList.toggle('collapsed', !admirerOpen);
     }
 
+    // 🤝 Do'stlik: taklif (100 ❤️) → qabul qilish / rad etish → do'stlar ro'yxati
+    const frList = {}, frSent = {}, FR_PRICE = 100;
+    function askFriend(i) {
+        const p = players[i]; if (!p || i === 0) return;
+        closeProfile();
+        if (frList[p.id]) return showToast("Siz allaqachon do'stsiz");
+        if (frSent[p.id]) return showToast("Taklif yuborilgan, javob kutilmoqda");
+        if (players[0].hearts < FR_PRICE) return showToast("100 ❤️ yetarli emas");
+        if (window.MP) return mpSend({ t: 'fr', to: p.id });   // ❤️ ni server yechadi va 'fr_sent' qaytaradi
+        players[0].hearts -= FR_PRICE; updateHud(); friendSent(p.id);
+    }
+    function friendSent(badge) { frSent[badge] = true; showToast("🤝 Do'stlik taklifi yuborildi"); }
+    function frModal(img, name, text, buttons) {
+        const back = document.createElement('div'); back.className = 'fr-back';
+        back.innerHTML = '<div class="fr-card"><img alt=""><b></b><p></p><div></div></div>';
+        back.querySelector('img').src = img; back.querySelector('b').textContent = name; back.querySelector('p').textContent = text;
+        buttons.forEach(([label, cls, fn]) => {
+            const btn = document.createElement('button'); btn.textContent = label; btn.className = cls;
+            btn.onclick = () => { back.remove(); if (fn) fn(); };
+            back.querySelector('.fr-card div').appendChild(btn);
+        });
+        document.body.appendChild(back);
+    }
+    // Taklif kelganda: m = { from, name, img }
+    function friendRequest(m) {
+        if (isBlockedIdx(players.findIndex(x => x.id === m.from))) return;
+        const name = cleanName(m.name), img = cleanImg(m.img);
+        const answer = ok => {
+            if (window.MP) mpSend({ t: 'fr_ans', to: m.from, ok });
+            if (ok) { frList[m.from] = { name, img }; showToast('🤝 ' + name + " endi do'stingiz"); }
+        };
+        frModal(img, name, "sizga do'stlik taklifini yubordi", [['Rad etish', 'no', () => answer(false)], ['Qabul qilish', 'yes', () => answer(true)]]);
+    }
+    // Javob kelganda: m = { from, name, img, ok }
+    function friendAnswer(m) {
+        delete frSent[m.from];
+        const name = cleanName(m.name);
+        if (m.ok) frList[m.from] = { name, img: cleanImg(m.img) };
+        showToast(m.ok ? '🤝 ' + name + ' taklifingizni qabul qildi' : name + ' taklifingizni rad etdi');
+    }
+    function showFriends() {
+        closeProfile();
+        const all = Object.entries(frList);
+        frModal(players[0].img, "Do'stlarim", all.length ? '' : "Hali do'stlar yo'q", [...all.map(([badge, f]) => [f.name + ' ✉️', 'row', () => {
+            openLichka(0); lkId = lkOpenPeer(Number(badge), f.name, f.img); lkRender();
+        }]), ['Yopish', '']]);
+    }
+
+    // 🔒✉️ Lichka: alohida panel (ro'yxat + yozishma), stol chatiga aralashmaydi
+    const lkPeers = {}, lkNew = {};
+    let lkId = null;
+    const lkEl = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls || ''; if (text != null) e.textContent = text; return e; };
+    function openLichka(i) {
+        const p = players[i];
+        if (!p) return;
+        if (i > 0 && isBlockedIdx(i)) { showToast("🚫 Bu o'yinchi bloklangan"); return; }
+        if (i > 0 && !frList[p.id]) return showToast("🔒 Avval do'stlik taklifi qabul qilinishi kerak");
+        closeProfile();
+        if (i > 0) { lkOpenPeer(p.id, p.name, p.img); }
+        let box = document.getElementById('lkPanel');
+        if (!box) {
+            box = lkEl('div'); box.id = 'lkPanel';
+            box.innerHTML = '<div class="lk-top"><button class="lk-back" aria-label="Orqaga">‹</button><img alt=""><b></b><button class="lk-x" aria-label="Yopish">✕</button></div><div class="lk-body"></div><form class="lk-form"><input maxlength="300" placeholder="Xabar yozing..." autocomplete="off"><button aria-label="Yuborish">➤</button></form>';
+            box.querySelector('.lk-back').onclick = () => { lkId = null; lkRender(); };
+            box.querySelector('.lk-x').onclick = () => box.remove();
+            box.querySelector('form').onsubmit = e => { e.preventDefault(); lkSend(); };
+            document.body.appendChild(box);
+        }
+        lkId = i > 0 ? p.id : null;
+        lkRender();
+    }
+    function lkRender() {
+        const box = document.getElementById('lkPanel'); if (!box) return;
+        const body = box.querySelector('.lk-body'), img = box.querySelector('.lk-top img');
+        box.querySelector('b').textContent = lkId ? lkPeers[lkId].name : 'Xabarlar';
+        box.querySelector('.lk-back').hidden = box.querySelector('form').hidden = !lkId;
+        img.hidden = !lkId; if (lkId) img.src = lkPeers[lkId].img;
+        body.textContent = '';
+        if (lkId) {
+            if (lkNew[lkId] && window.MP) mpSend({ t: 'dm_read', peer: lkId });
+            delete lkNew[lkId];
+            body.appendChild(lkEl('div', 'lk-note', '🔒 Faqat ikkingiz ko\'rasiz'));
+            chats.dm[lkId].forEach(m => body.appendChild(lkEl('div', 'lk-msg' + (m.mine ? ' me' : ''), m.text)));
+            body.scrollTop = body.scrollHeight;
+            return;
+        }
+        const names = Object.keys(chats.dm).filter(n => lkPeers[n] && chats.dm[n].length);
+        if (!names.length) body.appendChild(lkEl('div', 'lk-note', "Hali yozishma yo'q. O'yinchi profilidagi Lichka tugmasini bosing."));
+        names.forEach(n => {
+            const row = lkEl('button', 'lk-row'), av = lkEl('img'), txt = lkEl('span'), last = chats.dm[n][chats.dm[n].length - 1];
+            av.src = lkPeers[n].img; txt.append(lkEl('b', '', lkPeers[n].name), lkEl('small', '', last ? last.text : ''));
+            row.append(av, txt); if (lkNew[n]) row.appendChild(lkEl('i', '', lkNew[n]));
+            row.onclick = () => { lkId = n; lkRender(); };
+            body.appendChild(row);
+        });
+    }
+    function lkSend() {
+        const input = document.querySelector('#lkPanel input'), text = input.value.trim();
+        if (!text || !lkId) return;
+        // onlayn: server qaytargachgina chiqadi va maydon tozalanadi
+        if (window.MP) { mpSend({ t: 'dm', to: lkId, text }); return; }
+        chats.dm[lkId].push({ mine: true, text }); input.value = ''; lkRender();
+    }
+    function lkOpenPeer(id, name, img) { lkPeers[id] = { name, img }; if (!chats.dm[id]) chats.dm[id] = []; return id; }
+    // Serverdan: m = { from, to, text, peer: { id, name, img } }
+    function receiveDM(m) {
+        const mine = m.from === players[0].id;
+        const id = lkOpenPeer(m.peer.id, cleanName(m.peer.name), cleanImg(m.peer.img));
+        const idx = players.findIndex(x => x.id === id);
+        chats.dm[id].push({ mine, text: m.text });
+        if (!mine && isBlockedIdx(idx)) return;
+        const input = document.querySelector('#lkPanel input');
+        if (mine && input && input.value.trim() === m.text) input.value = '';
+        const reading = input && lkId === id;
+        if (!mine && !reading) { lkNew[id] = (lkNew[id] || 0) + 1; showToast('🔒 ' + lkPeers[id].name + ': yangi shaxsiy xabar'); }
+        if (!mine && reading) mpSend({ t: 'dm_read', peer: id });
+        lkRender();
+        if (!mine && idx > 0 && window.__profIdx === idx && document.getElementById('profileOverlay').classList.contains('open')) openProfile(idx, undefined, true);
+    }
+    // Kirganda serverdan: do'stlar, yuborilgan takliflar, yozishmalar
+    function socialInit(m) {
+        [frList, frSent, lkNew, lkPeers, chats.dm].forEach(o => Object.keys(o).forEach(key => delete o[key]));
+        m.friends.forEach(f => { frList[f.id] = { name: cleanName(f.name), img: cleanImg(f.img) }; lkOpenPeer(f.id, frList[f.id].name, frList[f.id].img); });
+        m.sent.forEach(id => { frSent[id] = true; });
+        m.msgs.forEach(x => {
+            const mine = !!frList[x.b], id = mine ? x.b : x.a;
+            if (!chats.dm[id]) return;
+            chats.dm[id].push({ mine, text: x.text });
+            if (!mine && !x.seen) lkNew[id] = (lkNew[id] || 0) + 1;
+        });
+        lkRender();
+    }
+
     // ✉️ tugmasi — shu o'yinchi bilan shaxsiy chat ochadi
     function messageFromProfile(name) {
         closeProfile();
@@ -6180,7 +6366,7 @@ window.contactAdmin = () => {
     // Videodagi tartib va shartlar. Har qator: [sovg'a, tur, qiymat] — setkada ham aynan shu ketma-ketlikda chiqadi
     const LOCK_LIST = [
         // o'pich
-        ...Object.entries({ lemonwater: 150, strawhat: 250, weddingring1: 550, weddingring2: 550, weddingring3: 550, weddingring4: 550, latte: 750, tarhun: 1750, cappy: 2150, piratehat: 3050, kotelok: 4150, daiquiri: 4750, pilotka: 5350, rasta: 7750, oscar: 8350, pacifier: 8950, jackbox: 10150, napoleon: 10750, poison: 11350, musketeer: 11950, turban: 13150, mic: 13750, voodoo: 14350, jam: 14950, chili: 15550, colander: 16150, genie: 16750, martini: 17350, orangecocktail: 17950, spartan: 18550, pearlshell: 19150, tophat: 19750, icecrown: 20350, hookah: 21050, feather: 21850, bosscap: 22750, brandy: 23750, dollar: 24850, grapecocktail: 27350, bunny: 28750, cocktailstar: 37250, candyheartcup: 41350, hamburger: 43550, clutch: 45850, fries: 48250 }).map(([k, n]) => [k, 'kiss', n]),
+        ...Object.entries({ strawhat: 250, weddingring1: 550, weddingring2: 550, weddingring3: 550, weddingring4: 550, latte: 750, tarhun: 1750, lemonwater: 150, cappy: 2150, piratehat: 3050, kotelok: 4150, daiquiri: 4750, pilotka: 5350, rasta: 7750, oscar: 8350, pacifier: 8950, jackbox: 10150, napoleon: 10750, poison: 11350, musketeer: 11950, turban: 13150, mic: 13750, voodoo: 14350, jam: 14950, chili: 15550, colander: 16150, genie: 16750, martini: 17350, orangecocktail: 17950, spartan: 18550, pearlshell: 19150, tophat: 19750, icecrown: 20350, hookah: 21050, feather: 21850, bosscap: 22750, brandy: 23750, dollar: 24850, grapecocktail: 27350, bunny: 28750, cocktailstar: 37250, candyheartcup: 41350, hamburger: 43550, clutch: 45850, fries: 48250 }).map(([k, n]) => [k, 'kiss', n]),
         // VIP
         ...['viplovering', 'vipgold', 'viproses', 'viplegbox', 'vipkalash', 'vipchampagne', 'blackrose', 'blackcrown', 'blackring'].map(k => [k, 'vip', 2]),
         // DJ ball
@@ -6198,7 +6384,25 @@ window.contactAdmin = () => {
     const GIFT_LOCK = Object.fromEntries(LOCK_LIST.map(([k, t, n, a]) => ['png_' + k, { t, n, a }]));
     // Setkadagi o'rin: zar, ochiq sovg'alar, qulflanganlar (videodagi tartibda), oxirida liga sovg'alari
     const LOCK_POS = new Map([...Object.keys(GIFT_LOCK), 'png_lgcakeher', 'png_lgcakehim', 'png_lgbirds'].map((k, i) => [k, i + 1]));
-    const giftPos = icon => icon === 'png_dice' ? -1 : LOCK_POS.get(icon) || 0;
+    // Tartib: zar, ochiq sovg'alar, keyin ochib olinganlar (ochilgan navbatida), oxirida qulflanganlar
+    let unlockedOrder = [];
+    try { unlockedOrder = JSON.parse(localStorage.getItem('stb_unlocked')) || []; } catch (e) {}
+    const isStaff = () => typeof myRole === 'function' && (myRole() === 'super' || myRole() === 'admin');
+    function noteUnlocked() {
+        if (isStaff()) return;   // adminlarda hammasi ochiq: tartib videodagidek qoladi
+        const fresh = Object.keys(GIFT_LOCK).filter(ic => !unlockedOrder.includes(ic) && !giftNeed(ic));
+        if (!fresh.length) return;
+        unlockedOrder.push(...fresh);
+        try { localStorage.setItem('stb_unlocked', JSON.stringify(unlockedOrder)); } catch (e) {}
+    }
+    function giftPos(icon) {
+        if (icon === 'png_dice') return -1;
+        const lock = LOCK_POS.get(icon);
+        if (!lock) return 0;
+        const at = unlockedOrder.indexOf(icon);
+        if (!isStaff() && at >= 0 && !giftNeed(icon)) return 1 + at;
+        return 100000 + lock;
+    }
     let myVip = 0;   // VIP daraja (hozircha manbasi yo'q, 0)
     let myLikes = 0, myCollect = 0;   // hayrat narxi va muhimlik (serverdan)
     const LOCK_NAME = { kiss: "o'pish", adm: 'yoqtirish', dj: 'DJ ball', rate: '"Eng hissiyotli" balli', imp: 'yoqtirish', vip: 'VIP daraja' };
@@ -6262,6 +6466,7 @@ window.contactAdmin = () => {
         document.body.appendChild(d);
     }
     function renderGiftGrid() {
+        noteUnlocked();
         const me = players[0];
         const n = multiSelectMode ? Math.max(1, recipients.size) : 1;
         document.getElementById('giftGrid').innerHTML = giftList.map((g, k) => ({ g, k })).sort((a, b) => giftPos(a.g.icon) - giftPos(b.g.icon)).map(({ g, k }) => `
@@ -6465,6 +6670,48 @@ window.contactAdmin = () => {
     }
     // Har bir ichimlikda suyuqlik turgan joy (rasmga nisbatan foizda)
     const DRINK_CLIP = {"png_romcola": "polygon(32% 19%,61% 19%,58% 93%,36% 94%)", "png_pinacolada": "polygon(35% 33%,63% 33%,65% 55%,58% 70%,45% 72%,36% 58%)", "png_sexonthebeach": "polygon(28% 33%,60% 40%,60% 92%,29% 92%)", "png_b52": "polygon(22% 17%,77% 17%,70% 60%,66% 88%,33% 88%,28% 60%)", "png_daiquiri": "polygon(30% 20%,80% 20%,76% 36%,62% 50%,48% 50%,33% 36%)", "png_tarhun": "polygon(21% 11%,79% 11%,73% 89%,28% 89%)", "png_mojito": "polygon(31% 34%,74% 34%,70% 91%,35% 91%)", "png_bloodymary": "polygon(29% 40%,88% 40%,90% 65%,80% 88%,42% 90%,29% 68%)", "png_maroccantea": "polygon(37% 19%,68% 19%,66% 42%,75% 65%,68% 88%,39% 88%,32% 65%,41% 42%)", "png_oj": "polygon(19% 29%,62% 29%,56% 92%,27% 92%)", "png_champagne": "polygon(39% 16%,61% 16%,62% 40%,55% 63%,45% 63%,38% 40%)", "png_beer": "polygon(11% 10%,68% 10%,68% 87%,13% 87%)", "png_martini": "polygon(28% 20%,82% 20%,57% 48%,53% 48%)", "png_limeshot": "polygon(27% 30%,72% 30%,66% 92%,34% 92%)", "png_grapecocktail": "polygon(28% 14%,50% 14%,55% 45%,48% 62%,30% 62%,23% 45%)", "png_brandy": "polygon(23% 37%,79% 37%,76% 55%,62% 64%,40% 64%,26% 55%)", "png_orangecocktail": "polygon(19% 32%,81% 32%,70% 48%,55% 58%,45% 58%,30% 48%)", "png_cocktail": "polygon(23% 40%,77% 40%,78% 75%,65% 92%,35% 92%,22% 75%)", "png_latte": "polygon(23% 22%,62% 22%,57% 75%,30% 75%)", "png_tomato": "polygon(29% 45%,91% 45%,90% 80%,75% 93%,42% 93%,29% 75%)", "png_lemonwater": "polygon(29% 12%,72% 12%,68% 93%,33% 93%)", "png_cocktailstar": "polygon(31% 18%,74% 18%,55% 48%,50% 48%)", "png_coffeephoto": "ellipse(27% 15% at 44% 28%)"};
+    // Ichimlik animatsiyasi: stakan bo'sh chiqib, yo'lda to'lib boradi; choy/qahva chayqaladi
+    const FILL_EXTRA = {png_romcola: '34 21,66 21,64 45,62 70,59 88,50 91,41 88,37 70,34 45', png_pinacolada: '37 36,50 34,62 36,60 45,66 55,62 64,53 69,47 69,38 64,33 55,39 45', png_sexonthebeach: '29 36,57 36,59 88,50 92,37 92,28 88', png_daiquiri: '30 27,56 24,80 28,78 35,68 42,56 47,55 55,50 58,45 55,43 47,33 42,28 35', png_tarhun: '21 19,50 16,79 19,76 45,71 88,60 92,40 92,30 88,24 45', png_mojito: '33 41,71 41,68 65,65 91,50 94,38 91,35 65', png_bloodymary: '28 40,50 36,88 40,91 60,88 77,80 88,62 93,45 92,33 82,28 65', png_maroccantea: '33 29,57 25,80 29,76 40,71 55,76 68,75 80,65 89,50 91,37 86,33 75,37 60,40 48,35 38', png_oj: '20 30,40 27,60 30,62 33,57 65,55 90,45 93,27 90,23 60', png_champagne: '38 17,61 17,63 35,60 50,54 62,50 65,46 62,40 50,37 35', png_beer: '10 12,25 6,45 5,62 7,67 14,66 45,66 80,55 85,25 85,12 80,11 45', png_martini: '29 25,55 22,80 25,70 36,59 49,55 53,51 49,40 36', png_limeshot: '29 31,50 34,71 31,68 50,64 75,61 84,50 87,40 84,36 75,32 50', png_grapecocktail: '31 24,48 24,54 35,56 44,53 56,46 63,39 65,32 60,23 47,25 35', png_brandy: '23 40,50 36,78 40,77 50,70 59,58 64,42 64,30 59,24 50', png_orangecocktail: '20 33,50 29,80 33,75 44,64 54,54 59,46 59,36 54,25 44', png_cocktail: '31 44,50 47,72 44,80 60,82 75,75 88,60 93,45 93,30 87,23 75,25 60', png_latte: '23 33,43 29,62 33,60 55,58 67,50 73,36 73,27 67,25 55', png_lemonwater: '29 23,50 21,70 23,69 55,67 88,58 95,40 95,32 88,30 55', png_cocktailstar: '32 21,50 18,68 21,62 33,55 46,50 52,45 46,38 33', png_wine: '33 33,50 27,67 33,68 45,63 53,55 57,45 57,37 53,32 45', png_milk: '23 15,50 10,75 15,72 45,68 88,55 91,40 91,31 88,26 45', png_g_whiskey: '10 35,30 31,50 38,80 29,81 35,79 55,79 70,65 72,35 72,11 70,10 55'};   // suyuqlik chegarasi (%)
+    const CUP_SLOSH = { png_tea: [50, 29.5, 25, 6.5], png_healthdrink: [50, 32, 21, 8], png_starbucks: [50, 15, 26, 4], png_coffeephoto: [50, 30, 27, 14] };
+    const HOT_WAVE = ['png_latte', 'png_maroccantea'];
+    function drinkAnim(icon, img, ms) {
+        const cup = CUP_SLOSH[icon], clip = FILL_EXTRA[icon];
+        if (!cup && !clip) return;
+        img.decode().then(() => {
+            const W = img.naturalWidth, H = img.naturalHeight, cv = document.createElement('canvas');
+            cv.width = W; cv.height = H; cv.className = img.className; cv.style.cssText = img.style.cssText;
+            const g = cv.getContext('2d'), S = Math.max(W, H), at = (v, n) => v * S / 100 - (S - (n ? H : W)) / 2, pts = cup ? [] : clip.split(',').map(s => s.split(' ').map(at));
+            const ys = pts.map(p => p[1]), top = Math.min(...ys), bot = Math.max(...ys), t0 = performance.now();
+            const mk = document.createElement('canvas'); mk.width = W; mk.height = H; const m = mk.getContext('2d');
+            const draw = now => {
+                const t = Math.min(1, (now - t0) / ms), calm = Math.min(1, (1 - t) * 5), w = Math.sin(t * ms / 95) * calm;
+                g.clearRect(0, 0, W, H); g.drawImage(img, 0, 0);
+                if (cup) {
+                    const x = at(cup[0]), y = at(cup[1], 1), rx = cup[2] * S / 100, ry = cup[3] * S / 100;
+                    g.save(); g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.clip();
+                    for (const [k, col] of [[1, 'rgba(255,225,170,.55)'], [-1, 'rgba(40,12,0,.4)']]) {   // yorug' va soya to'lqin
+                        const r = g.createRadialGradient(x + k * w * rx * .7, y, 0, x + k * w * rx * .7, y, rx * .8);
+                        r.addColorStop(0, col); r.addColorStop(1, 'rgba(120,60,20,0)'); g.globalAlpha = calm; g.fillStyle = r; g.fillRect(0, 0, W, H);
+                    }
+                    g.strokeStyle = 'rgba(255,240,210,.8)'; g.lineWidth = S * .008; g.beginPath();
+                    g.ellipse(x + w * rx * .25, y, rx * .55, ry * .55, w * .15, .3, 2.6); g.stroke();
+                    g.restore();
+                } else if (t < .96) {
+                    const lvl = bot - (bot - top) * Math.min(1, Math.max(0, (t - .08) / .84));
+                    const amp = (bot - top) * (HOT_WAVE.includes(icon) ? .13 : .06) * calm;
+                    m.clearRect(0, 0, W, H); m.save(); m.beginPath(); pts.forEach((p, n) => m[n ? 'lineTo' : 'moveTo'](p[0], p[1])); m.closePath(); m.clip();
+                    m.beginPath(); m.moveTo(0, 0); m.lineTo(W, 0);
+                    for (let x = W; x >= 0; x -= W / 24) m.lineTo(x, lvl + amp * (w * (x / W - .5) * 2 + .35 * Math.sin(x / W * 9 + t * ms / 120)));
+                    m.closePath(); m.fill(); m.restore();
+                    // yumshoq chekkali, bo'yoqsiz o'chirish: faqat shaffof shisha qoladi
+                    g.save(); g.globalCompositeOperation = 'destination-out'; g.globalAlpha = .8;
+                    g.shadowColor = '#000'; g.shadowBlur = S * .025; g.shadowOffsetX = W * 2; g.drawImage(mk, -W * 2, 0); g.restore();
+                }
+                if (t < 1 && cv.isConnected) requestAnimationFrame(draw);
+            };
+            img.replaceWith(cv); draw(t0);
+        }).catch(() => {});
+    }
     function giftFly(k, i, silent = false, fromIdx = 0, lipPay = null) {   // fromIdx: sovg'ani tashlagan o'yinchi
         const g = giftList[k];
         const me = players[0];
@@ -6534,15 +6781,8 @@ window.contactAdmin = () => {
                 { fill: '#8a4a1c', opacity: 0, offset: 1 }
             ], { duration: FLY_MS, fill: 'forwards' });
         }
-        // Qolgan ichimliklar: suyuqlik qismi avval tiniq suvdek, uchish davomida asl rangiga kiradi
-        else if (DRINK_CLIP[g.icon] && fly.firstElementChild) {
-            const img = fly.firstElementChild, box = document.createElement('span'), water = img.cloneNode();
-            box.style.cssText = 'position:relative;display:inline-block;line-height:0';
-            water.style.cssText += ';position:absolute;left:0;top:0;margin:0;filter:grayscale(1) contrast(.3) brightness(1.65);clip-path:' + DRINK_CLIP[g.icon];
-            box.append(img, water);
-            fly.appendChild(box);
-            water.animate([{ opacity: .93 }, { opacity: .93, offset: .2 }, { opacity: 0, offset: .8 }, { opacity: 0 }], { duration: FLY_MS, fill: 'forwards' });
-        }
+        // Qolgan ichimliklar: to'lish va chayqalish
+        else if (fly.firstElementChild && fly.firstElementChild.tagName === 'IMG') drinkAnim(g.icon, fly.firstElementChild, FLY_MS);
         const at = (x, y, s) => `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${rot}deg) scale(${s})`;
         // Yulduzchalar: uchish izi va tushgan joydagi chaqnash
         const SPARK_COLORS = ['#7CFC00', '#FFE23B', '#FF8FD0', '#5CE1FF', '#FFFFFF'];
@@ -7696,14 +7936,22 @@ window.contactAdmin = () => {
             if (st.ach) Object.assign(ACH, st.ach);
             if (st.bottles) syncBottles(st.bottles);
             const pending = isFinite(lastSynced) ? Math.max(0, lastSynced - players[0].hearts) : 0;
-            players[0].hearts = Math.max(0, st.hearts - pending); lastSynced = st.hearts;
+            const shown = st.hearts - (window.__achHold || 0);
+            players[0].hearts = Math.max(0, shown - pending); lastSynced = shown;
             if (st.role) setRole(st.role);
             if (st.boosters) for (const b of ['double', 'kiss']) boosters[b] = Math.max(0, st.boosters[b] - (boostActive[b] ? 1 : 0));
             players[0].stars = st.stars; window.__rank = st.rank; myKisses = st.kisses; myLikes = st.likes || 0; myCollect = st.collect || 0;
             profileKisses[0] = st.kisses; profileMusic[0] = st.music || 0; profileSmiles[0] = st.smiles || 0; profileRank[0] = st.musicRank || 0; profileKissRank[0] = st.kissRank || 0; profileSmileRank[0] = st.smileRank || 0; profileGifts[0] = st.giftsTotal || 0;
             if (typeof st.smileWallet === 'number') { window.__smileWallet = st.smileWallet; updateSmileChip(); }
             if (st.dailyReadyAt) hsBonusEnd = st.dailyReadyAt;
-            if (st.streak && st.gender) showStreak(st.streak);   // yangi o'yinchida avval jins/yosh so'raladi
+            // yangi o'yinchi: mashq tugaguncha haqiqiy stolga ulanilmaydi
+            window.__tutHold = st.tut === false && !window.__tutDone;
+            if (st.gender && window.__tutHold) window.__startTutorial(async () => {
+                const r = await post('tutorial');
+                if (!r || !r.ok) return false;
+                apply(r); return true;
+            });
+            if (st.streak && st.gender && !window.__tutHold) showStreak(st.streak);   // yangi o'yinchida avval jins/yosh so'raladi
             // Profil ochiq bo'lsa, o'z raqamlari (💋, 🎵, 😊 va o'rinlar) darhol yangilanadi
             { const pbox = document.getElementById('profStatLines'); if (pbox && window.__profIdx === 0 && document.querySelector('.profile-overlay.open')) { pbox.innerHTML = statsHtml(0); const pex = document.getElementById('profStatExtra'); if (pex) pex.innerHTML = statsExtraHtml(0); } }
             if (st.gender) {
@@ -7721,6 +7969,12 @@ window.contactAdmin = () => {
         };
         window.__prepaid = paidByServer;
         window.__resync = async () => apply(await call('me'));
+        // Yutuq yulduzchalari uchun yurak: server hisoblaydi, har yulduzga bir marta beradi
+        const claimAch = async () => {
+            const r = await post('ach-claim');
+            if (r && window.__achReward) window.__achReward(r, window.__applyState, n => { if (isFinite(lastSynced)) lastSynced += n; });
+        };
+        setTimeout(claimAch, 4000); setInterval(claimAch, 15000);
         window.__buyBottle = async id => {
             const r = await post('bottle', { id });
             if (!r || !r.ok) return false;
@@ -7754,7 +8008,14 @@ window.contactAdmin = () => {
                 const age = Number(document.getElementById('onbAge').value); if (!g || !age) return;
                 if (!window.API_ON) {   // serversiz (oflayn) rejim: tanlov shu yerda saqlanadi
                     players[0].gender = g; players[0].age = age;
-                    el.classList.remove('open'); return;
+                    el.classList.remove('open');
+                    let passed = false; try { passed = !!localStorage.getItem('stb_tut'); } catch (e) {}
+                    if (!passed) window.__startTutorial(async () => {
+                        players[0].hearts += 12; updateHud();
+                        try { localStorage.setItem('stb_tut', '1'); } catch (e) {}
+                        return true;
+                    });
+                    return;
                 }
                 const r = await call('profile', { gender: g, age });
                 if (!r) { showToast("Saqlab bo'lmadi, qayta urinib ko'ring"); return; }
@@ -8090,6 +8351,7 @@ window.contactAdmin = () => {
             rememberTable(m.id, players.filter(p => p.gender !== 'F').length, players.filter(p => p.gender === 'F').length);
             if (document.getElementById('tableDialog').classList.contains('open')) renderTableDialog();
             if (changed) { closeTableDialog(); showToast(`Stol #${m.id}`); }
+            if (first || (changed && !sameTable)) lockRefresh();   // qayta ulanishda (shu stol) yopilmaydi
             if (players.length < 2 && (changed || first)) setTimeout(() => { if (players.length < 2) showToast("Boshqa o'yinchilar kutilmoqda…"); }, 800);
         }
         function flush() { if (pending && !busy()) { const p = pending; pending = null; applyTable(p); } }
@@ -8104,6 +8366,11 @@ window.contactAdmin = () => {
             switch (m.t) {
                 case 'table': if (window.MP && tableId === m.id && busy()) { pending = m; mySeat = m.me; } else { pending = null; applyTable(m); } if (window.__splashReady) window.__splashReady(); break;
                 case 'chat_hist': chats.general = m.msgs.map(x => ({ name: cleanName(x.name), img: cleanImg(x.img), text: x.text, music: x.music || null, reply: x.reply || null })); if (window._ytBarEl) { window._ytBarList = chats.general; window._ytBarAfter = chats.general.length; } if (currentTab === 'general') renderChat(); break;
+                case 'dm': receiveDM(m.m); break;
+                case 'fr_sent': players[0].hearts = m.hearts; updateHud(); friendSent(m.to); break;
+                case 'fr_init': socialInit(m); break;
+                case 'fr_req': friendRequest(m.m); break;
+                case 'fr_ans': friendAnswer(m.m); break;
                 case 'chat': {
                     chats.general.push({ name: cleanName(m.m.name), img: cleanImg(m.m.img), text: m.m.text, music: m.m.music || null, reply: m.m.reply || null });
                     if (chats.general.length > 60) chats.general.shift();
@@ -8128,7 +8395,7 @@ window.contactAdmin = () => {
                     break;
                 }
                 case 'stats': {
-                    m.seats.forEach(s => { const p = bySeat(s.seat); if (!p) return; p.stars = s.stars; p.kisses = s.kisses; p.hearts = s.hearts; if (p === players[0]) myKisses = s.total; });
+                    m.seats.forEach(s => { const p = bySeat(s.seat); if (!p) return; p.stars = s.stars; p.kisses = s.kisses; p.hearts = s.hearts; if (p === players[0]) { myKisses = s.total; p.hearts = Math.max(0, s.hearts - (window.__achHold || 0)); } });
                     renderPlayers(); updateHud();
                     break;
                 }
@@ -8193,6 +8460,7 @@ window.contactAdmin = () => {
         });
 
         function connect() {
+            if (window.__tutHold !== false) { setTimeout(connect, 300); return; }   // mashq tugashini (yoki server holatini) kutamiz
             ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
             ws.onopen = () => { retry = 0; welcomed = false; send(Object.assign({ t: 'hello', resume: joinedOnce, table: lastTable, initData: (tg && tg.initData) || '', start_param: sp0 }, profile())); };
             ws.onmessage = e => { try { onMsg(JSON.parse(e.data)); } catch (err) { console.error(err); } };
@@ -8205,6 +8473,7 @@ window.contactAdmin = () => {
         }
         // Telegram ma'lumoti (ism, rasm) o'yin boshida olinadi — shundan keyin ulanamiz
         setTimeout(connect, 300);
+        setTimeout(() => { if (window.__tutHold === undefined) window.__tutHold = false; }, 6000);   // holat kelmasa ham ulanamiz
     })();
 </script>
 <script>
@@ -9197,6 +9466,258 @@ document.addEventListener('click',function(e){
   var o=e.target,g=document.getElementById('profGesture');
   if(g&&o.classList&&o.classList.contains('profile-overlay')&&e.clientY<g.getBoundingClientRect().bottom){e.stopPropagation();g.click();}
 },true);
+</script>
+<style>
+#achWin{position:fixed;inset:0;z-index:99980;background:rgba(0,0,0,.3);display:none;align-items:center;justify-content:center;padding:20px;font-family:inherit}
+#achWin.open{display:flex}
+#achWin .aw{zoom:.88;width:min(82vw,360px);max-height:92vh;overflow:auto;background:#fff;border-radius:28px;padding:12px 16px 12px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.3);position:relative;animation:awIn .3s ease-out}
+@keyframes awIn{from{transform:scale(.7);opacity:0}to{transform:none;opacity:1}}
+#achWin .aw:before{content:"";position:absolute;left:0;right:0;top:0;height:80px;background:radial-gradient(ellipse at 8% 0,#cfe3f7 0,transparent 55%),radial-gradient(ellipse at 95% 0,#d9e9f8 0,transparent 55%);pointer-events:none}
+#achWin h3{position:relative;margin:0 0 8px;font-size:18px;font-weight:500;color:#c9c9c9}
+#achWin p{position:relative;margin:0;font-size:18px;color:#222}
+#achWin .st{position:relative;z-index:1;display:flex;justify-content:center;height:36px;margin-top:6px}
+#achWin .st i{font-style:normal;font-size:30px;line-height:30px;color:#e4e4e4;display:block}
+#achWin .st i.on{color:#f8bb08}
+#achWin .md{position:relative;height:104px;display:flex;align-items:center;justify-content:center}
+#achWin .md:before{content:"";position:absolute;width:290px;height:200px;background:repeating-conic-gradient(rgba(255,214,90,.28) 0 12deg,transparent 12deg 30deg);-webkit-mask:radial-gradient(closest-side,#000 30%,transparent);mask:radial-gradient(closest-side,#000 30%,transparent)}
+#achWin .md img{position:relative;width:100px;height:100px;object-fit:contain}
+#achWin .md .ach-badge{position:relative;width:90px;height:90px;font-size:44px}
+#achWin .nm{position:relative;margin:6px 0;font-size:19px;font-weight:600;color:#111}
+#achWin .tk{position:relative;display:flex;align-items:center;gap:12px;background:#fffbe2;border-radius:14px;padding:11px 14px;text-align:left;font-size:16px;color:#222}
+#achWin .tk b{flex:0 0 28px;height:28px;border-radius:50%;background:#fbc52d;color:#fff;display:flex;align-items:center;justify-content:center;font-size:17px}
+#achWin button{position:relative;margin-top:12px;border:0;border-radius:10px;background:#97c932;color:#fff;font-size:18px;padding:10px 20px;cursor:pointer;font-family:inherit}
+.aw-fly{position:fixed;z-index:99981;font-size:26px;pointer-events:none;transition:all .7s cubic-bezier(.5,0,.6,1)}
+</style>
+<script>
+// ===== Yutuq mukofoti oynasi: har bir yangi yulduzcha uchun panel, tugma bosilganda yurak qo'shiladi =====
+(function () {
+    const KEY = 'stb_ach_seen';
+    let seen = null; try { seen = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+    const save = () => { try { localStorage.setItem(KEY, JSON.stringify(seen)); } catch (e) {} };
+    const queue = [], found = [];   // found: yangi bajarilgan, hali ko'rsatilmagan darajalar (eskisidan yangisiga)
+    let current = null;
+    const win = document.createElement('div'); win.id = 'achWin'; document.body.appendChild(win);
+    // Telegramsiz (demo) rejimdagi mukofot; Telegram ichida miqdorni server beradi
+    const demoReward = l => [3, 6, 9, 15, 20][l - 1];   // server.js dagi ACH_PRIZE bilan bir xil
+
+    function scan() {
+        achievementDefs.forEach(a => {
+            const l = achLevel(a);
+            for (let k = (seen[a.n] || 0) + 1; k <= l; k++)
+                if (!found.some(f => f.a === a && f.l === k)) found.push({ a, l: k });
+        });
+    }
+    function baseline(skip) {
+        seen = {};
+        achievementDefs.forEach(a => { seen[a.n] = achLevel(a); });
+        skip.forEach(f => { seen[f.a.n] = Math.min(seen[f.a.n], f.l - 1); });
+        save();
+    }
+    function take(f) { seen[f.a.n] = Math.max(seen[f.a.n] || 0, f.l); const i = found.indexOf(f); if (i >= 0) found.splice(i, 1); }
+
+    function show() {
+        if (current || !queue.length) return;
+        if (document.getElementById('splash') || document.getElementById('tut') || document.getElementById('tutDone') || window.__gated || document.querySelector('#onb.open')) return;
+        current = queue.shift();
+        const { a, l, n } = current;
+        const max = a ? a.lv.length : 1;
+        const stars = Array.from({ length: max }, (_, i) => {
+            const d = i - (max - 1) / 2;
+            return `<i class="${i < (a ? l : 1) ? 'on' : ''}" style="transform:translateY(${d * d * 4}px) rotate(${d * 12}deg)">★</i>`;
+        }).join('');
+        const medal = !a ? '<div class="ach-badge" style="--c:#e0a81c"><span>⭐</span></div>'
+            : a.img ? `<img src="${a.img}" alt="">` : `<div class="ach-badge" style="--c:${a.c}"><span>${a.ic}</span></div>`;
+        const task = !a ? 'Yangi yulduzcha qo\'lga kiritildi' : a.lv[max - 1] > 1 ? `${a.d}: ${a.lv[l - 1]} ta` : a.d;
+        win.innerHTML = `<div class="aw"><h3>Tabriklaymiz!</h3><p>Yutuq qo'lga kiritildi!</p><div class="st">${stars}</div>
+            <div class="md">${medal}</div><div class="nm">${a ? a.n : 'Yutuq'}</div>
+            <div class="tk"><b>✓</b><span>${task}</span></div><button type="button">Davom etish + ❤️ ${n}</button></div>`;
+        win.querySelector('button').onclick = collect;
+        win.classList.add('open');
+    }
+    function fly(from) {
+        const to = document.getElementById('heartCount').getBoundingClientRect();
+        const h = document.createElement('div'); h.className = 'aw-fly'; h.textContent = '❤️';
+        h.style.left = (from.left + from.width / 2 - 13) + 'px'; h.style.top = from.top + 'px';
+        document.body.appendChild(h); void h.offsetWidth;
+        h.style.left = to.left + 'px'; h.style.top = to.top + 'px'; h.style.opacity = '.4';
+        setTimeout(() => h.remove(), 750);
+    }
+    function collect() {
+        if (!current) return;
+        const c = current; current = null;
+        fly(win.querySelector('button').getBoundingClientRect());
+        win.classList.remove('open');
+        if (c.server) { window.__achHold = Math.max(0, (window.__achHold || 0) - c.n); c.credit(c.n); }
+        players[0].hearts += c.n;
+        updateHud();
+        setTimeout(show, 450);
+    }
+
+    // Telegram ichida: server ach-claim javobida har bir yulduzcha (nomi, darajasi, yuragi) keladi
+    window.__achReward = (r, apply, credit) => {
+        if (!r.hearts) return;
+        window.__achHold = (window.__achHold || 0) + r.hearts; apply(r.state);
+        (r.list || [{ hearts: r.hearts }]).forEach(x => queue.push({ a: achievementDefs.find(d => d.n === x.name), l: x.level, n: x.hearts, server: true, credit }));
+        show();
+    };
+
+    // Telegramsiz rejim: darajalar shu yerda tekshiriladi
+    setTimeout(() => {
+        if (!window.API_ON && !seen) baseline([]);
+        setInterval(() => {
+            if (seen && !window.API_ON) {
+                scan();
+                { found.slice().forEach(f => { queue.push({ a: f.a, l: f.l, n: demoReward(f.l) }); take(f); save(); }); }
+            }
+            show();
+        }, 1000);
+    }, 3000);
+})();
+</script>
+<style>
+#tut{position:fixed;inset:0;z-index:99985;display:flex;flex-direction:column;overflow:hidden;color:#fff;font-family:inherit;background:#f4f4f4;user-select:none}
+#tut .tb{position:relative;flex:0 0 66%;overflow:hidden}
+#tut .dim{position:absolute;inset:0;background:rgba(20,10,0,.66);z-index:5;display:none}
+#tut.dimmed .dim{display:block}
+#tut .step{position:absolute;top:8px;left:0;right:0;text-align:center;font-size:15px;z-index:8}
+#tut .msg{position:absolute;left:24px;right:24px;top:36%;text-align:center;font-size:18px;z-index:8;text-shadow:0 1px 3px #000a;pointer-events:none;line-height:1.35}
+#tut .pl{position:absolute;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;box-shadow:0 2px 5px #0006;background-size:cover;background-position:center;transition:left .35s,top .35s,transform .35s}
+#tut .pl small{position:absolute;top:54px;left:-12px;right:-12px;text-align:center;font-size:11px;font-weight:400;text-shadow:0 1px 2px #000}
+#tut .pl.up{z-index:9;transform:scale(1.3)}
+#tut .bt{position:absolute;left:50%;top:50%;width:130px;height:57px;margin:-28px 0 0 -65px;z-index:4;transition:transform 2.6s cubic-bezier(.2,.7,.2,1)}
+#tut .bt.tap{z-index:7;cursor:pointer}
+#tut .gf{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;object-fit:contain;z-index:10;transition:left .7s ease-in-out,top .7s ease-in-out}
+#tut .ch{position:absolute;left:0;right:0;bottom:24%;display:flex;justify-content:center;gap:14px;z-index:9}
+#tut button{border:0;border-radius:10px;font-family:inherit;color:#fff;cursor:pointer}
+#tut .ch button{font-size:17px;padding:12px 26px}
+#tut .pulse{animation:tutP 1s ease-in-out infinite}
+@keyframes tutP{50%{transform:scale(1.1)}}
+#tut .low{flex:1;position:relative;display:flex;flex-direction:column;justify-content:flex-end;min-height:0;color:#222}
+#tut .gifts{position:absolute;inset:0;display:grid;grid-template-columns:repeat(5,1fr);grid-auto-rows:1fr;padding:8px;background:#fff}
+#tut .gifts img{width:70%;height:70%;max-height:54px;object-fit:contain;place-self:center;cursor:pointer}
+#tut .chat{overflow:auto;padding:8px 10px;font-size:14px}
+#tut .chat p{background:#fff;border-radius:10px;padding:8px 10px;margin:6px 0 0;box-shadow:0 1px 3px #0002}
+#tut .inp{display:flex;gap:10px;align-items:center;background:#fff;padding:9px 10px;border-top:1px solid #e4e4e4;font-size:15px;color:#999}
+#tut .inp span{flex:1}
+#tut .inp button{width:38px;height:38px;border-radius:50%;background:#f7941d;font-size:16px}
+#tut .nt{position:absolute;right:10px;top:8px;width:38px;height:38px;border-radius:50%!important;background:#ffa846;font-size:22px;z-index:9}
+#tut .hint{position:absolute;right:52px;top:30px;font-size:16px;z-index:9}
+#tut .logo{position:absolute;inset:0;z-index:20;background:#739a52;display:flex;align-items:center;justify-content:center;text-align:center;font-size:44px;line-height:1.1;font-weight:900;color:#ffb627;text-shadow:0 3px 0 #b86a00}
+#tutDone{position:fixed;inset:0;z-index:99986;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:20px;font-family:inherit}
+#tutDone div{width:min(82vw,340px);background:#fff;border-radius:24px;padding:18px 18px 16px;text-align:center;color:#222;font-size:15px;line-height:1.4;box-shadow:0 10px 30px #0005}
+#tutDone h3{margin:0 0 10px;font-size:17px;font-weight:500;color:#bbb}
+#tutDone p{margin:0 0 12px}
+#tutDone button{border:0;border-radius:10px;background:#97c932;color:#fff;font-size:18px;padding:10px 26px;cursor:pointer;font-family:inherit}
+</style>
+<script>
+// ===== Yangi o'yinchi uchun 5 qadamli mashq stoli (soxta o'yinchilar, serverga hech narsa yuborilmaydi) =====
+(function () {
+    const GIFTS = ['g_crown1', 'g_airkiss', 'aquagem', 'strawberry', 'g_tomato', 'g_rosehead', 'milk', 'teddybear', 'g_icecream', 'champagne', 'wine', 'martini', 'bosscap', 'limeshot', 'weddingring1'];
+    const NAMES = { F: ['Malika', 'Laylo', 'Nilufar', 'Sevara', 'Madina', 'Zarina'], M: ['Jasur', 'Sardor', 'Aziz', 'Bekzod', 'Timur', 'Rustam'] };
+    const FACES = { F: ['👩', '👧', '👱‍♀️', '👩‍🦰', '👩‍🦱', '🧕'], M: ['👨', '👦', '👱‍♂️', '👨‍🦰', '👨‍🦱', '🧔'] };
+    const COLORS = ['#5b8def', '#e06c9f', '#3fae8c', '#b07cd8', '#e8974a', '#d9605a'];
+    let started = false;
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+
+    window.__startTutorial = async (claim) => {
+        if (started) return;
+        started = true;
+        while (document.getElementById('splash') || document.querySelector('#onb.open')) await wait(200);
+        const me = players[0], mine = me.gender === 'F' ? 'F' : 'M', other = mine === 'F' ? 'M' : 'F';
+        const el = document.createElement('div'); el.id = 'tut';
+        el.innerHTML = '<div class="tb"><div class="dim"></div><div class="step"></div><div class="msg"></div></div><div class="low"><div class="chat"></div><div class="inp"><span>Xabar yozing...</span><button type="button">➤</button></div></div>';
+        document.body.appendChild(el);
+        const tb = el.querySelector('.tb'), low = el.querySelector('.low'), chat = el.querySelector('.chat');
+        const wood = getComputedStyle(document.getElementById('gameArea'));
+        tb.style.background = wood.backgroundImage !== 'none' ? `${wood.backgroundImage} center/cover` : '#d9943f';
+        const step = (n, text) => { el.querySelector('.step').textContent = n ? `${n}-qadam / 5` : ''; el.querySelector('.msg').innerHTML = text || ''; el.classList.toggle('dimmed', !!n); };
+
+        // 12 kishilik davra: 0-o'rin (tepada) — siz
+        const W = tb.clientWidth, H = tb.clientHeight, cx = W / 2, cy = H / 2;
+        const rx = W / 2 - 38, ry = Math.min(H / 2 - 52, rx * 1.25);
+        const seats = [];
+        const count = { F: 0, M: 0 };
+        for (let i = 0; i < 12; i++) {
+            const ang = -75 + i * 30, x = cx + rx * Math.cos(ang * Math.PI / 180), y = cy + ry * Math.sin(ang * Math.PI / 180);
+            const g = i === 0 ? mine : i % 2 ? other : mine;
+            const k = i === 0 ? 0 : count[g]++;
+            const d = document.createElement('div'); d.className = 'pl';
+            d.style.left = x + 'px'; d.style.top = y + 'px';
+            if (i === 0) {
+                d.style.background = '#f5b34a';
+                if (me.img) { d.style.backgroundImage = `url("${String(me.img).replace(/"/g, '%22')}")`; d.style.backgroundSize = 'cover'; }
+                else d.textContent = (me.name || 'S').slice(0, 1).toUpperCase();
+            } else { d.style.background = COLORS[i % COLORS.length]; d.textContent = FACES[g][k % 6]; }
+            const name = i === 0 ? 'Siz' : NAMES[g][k % 6];
+            const s = document.createElement('small'); s.textContent = name; d.appendChild(s);
+            tb.appendChild(d); seats.push({ d, x, y, name, ang });
+        }
+        const you = seats[0], mate = seats[5];
+        const bt = document.createElement('div'); bt.className = 'bt';
+        bt.innerHTML = document.getElementById('bottle').innerHTML;
+        tb.appendChild(bt);
+        const click = node => new Promise(r => node.addEventListener('click', e => r(e), { once: true }));
+        const fly = async (icon, from, to) => {
+            const im = document.createElement('img'); im.className = 'gf'; im.src = GIFT_PNG['png_' + icon];
+            im.style.left = from.x + 'px'; im.style.top = from.y + 'px'; tb.appendChild(im); void im.offsetWidth;
+            im.style.left = (to.x + 18) + 'px'; im.style.top = (to.y + 14) + 'px'; await wait(800);
+        };
+
+        // 1. Shishani aylantirish
+        step(1, "Sizning navbatingiz!<br>Shishani bosing!");
+        bt.classList.add('tap', 'pulse'); await click(bt); bt.classList.remove('tap', 'pulse');
+        step(0);
+        bt.style.transform = `rotate(${1440 + Math.atan2(mate.y - cy, mate.x - cx) * 180 / Math.PI - 180}deg)`;
+        await wait(2900);
+
+        // 2. O'pish
+        const pair = (on) => [you, mate].forEach((p, i) => { p.d.classList.toggle('up', on); p.d.style.left = (on ? cx + (i ? -46 : 46) : p.x) + 'px'; p.d.style.top = (on ? H * .55 : p.y) + 'px'; });
+        pair(true); step(2, "Sizning tanlovingiz:<br>«O'pish»ni bosing");
+        const ch = document.createElement('div'); ch.className = 'ch';
+        ch.innerHTML = '<button type="button" style="background:#d93a1e;opacity:.45">Rad etish</button><button type="button" class="pulse" style="background:#7cc528">O\'pish</button>';
+        tb.appendChild(ch); await click(ch.lastChild); ch.remove();
+        el.querySelector('.msg').innerHTML = `💋<br>${mate.name} ham o'pdi!`;
+        await wait(1600); pair(false); step(0);
+        await wait(500); await fly('limeshot', mate, you);
+
+        // 3. Sovg'a
+        step(3, `${mate.name}ga sovg'a tanlang<br>↓`);
+        const gifts = document.createElement('div'); gifts.className = 'gifts';
+        GIFTS.filter(k => GIFT_PNG['png_' + k]).forEach(k => { const im = document.createElement('img'); im.src = GIFT_PNG['png_' + k]; im.dataset.k = k; gifts.appendChild(im); });
+        low.appendChild(gifts);
+        const icon = await new Promise(r => { gifts.onclick = e => { if (e.target.dataset.k) { gifts.onclick = null; r(e.target.dataset.k); } }; });
+        gifts.remove(); step(0); await fly(icon, you, mate);
+
+        // 4. Chat
+        const say = (who, text) => { const p = document.createElement('p'), b = document.createElement('b'); b.textContent = who + ': '; b.style.color = who === 'Siz' ? '#2a8fd0' : '#d9508a'; p.append(b, text); chat.appendChild(p); chat.scrollTop = chat.scrollHeight; };
+        await wait(500); say(mate.name, "Salom! Sovg'a uchun rahmat :) Qalaysan?");
+        step(4, "Unga nimadir yozing<br>↓");
+        const inp = el.querySelector('.inp span'), send = el.querySelector('.inp button'), reply = "Salom! Yaxshiman, o'zing-chi?";
+        inp.textContent = reply; inp.style.color = '#222'; send.classList.add('pulse');
+        await click(send); send.classList.remove('pulse'); inp.textContent = 'Xabar yozing...'; inp.style.color = '';
+        say('Siz', reply); step(0); await wait(1200);
+
+        // 5. Stol almashtirish
+        step(5, "Siz o'pishni, yozishni va sovg'a yuborishni o'rgandingiz!<br>Endi boshqa stolga o'tamiz");
+        const nt = document.createElement('button'); nt.type = 'button'; nt.className = 'nt pulse'; nt.textContent = '⟳';
+        const hint = document.createElement('div'); hint.className = 'hint'; hint.textContent = 'Bosing! ↗';
+        tb.append(nt, hint); await click(nt);
+        const logo = document.createElement('div'); logo.className = 'logo'; logo.innerHTML = 'Spinuz<br>the Bottle'; el.appendChild(logo);
+        await wait(1200);
+
+        // Haqiqiy stolga ulanamiz, ustida tabrik oynasi
+        window.__tutHold = false; window.__tutDone = true;
+        const done = document.createElement('div'); done.id = 'tutDone';
+        done.innerHTML = '<div><h3>Tabriklaymiz!</h3><p>Siz o\'yinni o\'rganib oldingiz va haqiqiy o\'yinga tayyorsiz!</p><p>Shishani aylantiring, suhbatdosh tanlang va o\'pishing. Sovg\'alar oching, do\'stlaringizni taklif qiling va reytingda birinchi o\'ringa chiqing.</p><p>Sizga sovg\'a: <b>❤️ 12</b></p><button type="button">Davom etish</button></div>';
+        document.body.appendChild(done); el.remove();
+        const btn = done.querySelector('button');
+        btn.onclick = async () => {
+            btn.disabled = true;
+            if (await claim()) done.remove();
+            else { btn.disabled = false; showToast("Saqlab bo'lmadi, qayta urinib ko'ring"); }
+        };
+    };
+})();
 </script>
 </body>
 </html>
