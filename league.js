@@ -7,6 +7,11 @@ module.exports = function setupLeague({ app, auth, db, q, env }) {
   const cols = db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
   for (const [c, d] of [['league', 0], ['lg_day', 0], ['lg_no', 0], ['lg_at', 0], ['lg_extra', 0], ['x2_until', 0], ['b_plus5', 15], ['lg_gifts', 0], ['lg_sent', 0]])
     if (!cols.includes(c)) db.exec(`ALTER TABLE users ADD COLUMN ${c} INTEGER NOT NULL DEFAULT ${d}`);
+  // lg_base: mavsum boshidagi hisob. Liga har mavsumda qayta 5 ta o'pishdan keyin ochiladi (hammaga bir xil, adminga ham)
+  if (!cols.includes('lg_base')) {
+    db.exec('ALTER TABLE users ADD COLUMN lg_base INTEGER NOT NULL DEFAULT 0');
+    db.exec('UPDATE users SET lg_base = kisses + lg_sent, lg_day = 0 WHERE stars = 0');   // ball yig'maganlar darrov qulflanadi
+  }
   db.exec('CREATE TABLE IF NOT EXISTS league_season (one INTEGER PRIMARY KEY, day INTEGER NOT NULL)');
   // Tugagan liga natijasi: o'yinchi onlayn bo'lib, ko'rib chiqquncha saqlanadi
   db.exec('CREATE TABLE IF NOT EXISTS lg_results (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL)');
@@ -35,17 +40,17 @@ module.exports = function setupLeague({ app, auth, db, q, env }) {
           }));
         });
       }
-      db.prepare('UPDATE users SET stars = 0, league_kisses = 0, lg_extra = 0, x2_until = 0').run();
+      db.prepare('UPDATE users SET stars = 0, league_kisses = 0, lg_extra = 0, x2_until = 0, lg_base = kisses + lg_sent').run();
     }
     db.prepare('INSERT OR REPLACE INTO league_season (one, day) VALUES (1, ?)').run(d);
   });
 
   // Liga sharti: o'pishlar + boshqaga yuborilgan sovg'alar
-  const done = u => u.kisses + u.lg_sent;
+  const done = u => Math.max(0, u.kisses + u.lg_sent - u.lg_base);
   const addSent = db.prepare('UPDATE users SET lg_sent = lg_sent + ? WHERE id = ?');
   function giftSent(id, n = 1) { addSent.run(n, id); join(id); }
 
-  // Liga ochilgan (jami 5 ta o'pish yoki sovg'a) o'yinchini bugungi guruhga qo'shadi
+  // Liga ochilgan (shu mavsumda 5 ta o'pish yoki sovg'a) o'yinchini bugungi guruhga qo'shadi
   function join(id) {
     checkSeason();
     const u = q.get.get(id), d = today();
