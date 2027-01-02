@@ -999,7 +999,10 @@
         .adm-empty { text-align: center; color: #9aa0a6; font-size: 13px; padding: 18px 0; }
         .nick-ico { width: 12px; height: 12px; flex: none; vertical-align: middle; }
         .nick-ico[hidden] { display: none; }
-        .player-info .nick { max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .player-info .nick { max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        /* nik avatardan kengroq joy oladi va ingichka yoziladi */
+        .player-node .player-info { position: relative; left: 8px; width: 106px; margin-left: calc(50% - 53px); gap: 2px; font-weight: 400; font-size: 11px; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+        .player-node .player-info .nick-ico { width: 11px; height: 11px; }
         .ps-hint { font-size: 11px; color: #9aa0a6; line-height: 1.25; margin-top: -1px; }
         .player-node.banned .avatar-wrap { filter: grayscale(1); opacity: .45; }
         .player-node.banned .player-info { opacity: .55; text-decoration: line-through; }
@@ -3098,6 +3101,16 @@ window.contactAdmin = () => {
     function renderPlayers() {
         // Avatar rasmlari qayta yaratilmaydi (sovg'a tushganda miltillamasligi uchun): mavjud tugunlar yangilanadi
         if (container.children.length !== players.length) container.innerHTML = '';
+        // chetdagi o'rinlarda uzun nik ekrandan chiqmasligi uchun ichkariga suriladi
+        requestAnimationFrame(() => [...container.children].forEach((node, k) => {
+            const info = node.querySelector('.player-info'), pos = playerPositions[k];
+            if (!info || !pos) return;
+            const w = [...info.children].reduce((t, el) => t + (el.offsetWidth ? el.offsetWidth + 2 : 0), 0);
+            const over = Math.max(0, w / 2 + 8 - Math.min(pos.x, 390 - pos.x));
+            const nudge = pos.y < 50 ? (pos.x < 195 ? -3 : 3) : 0;   // tepadagi ikki nik orasi ochiladi
+            const dx = (over ? (pos.x < 195 ? over : -over) : 0) + nudge;
+            info.style.translate = dx ? `${dx}px 0` : '';
+        }));
         players.forEach((player, i) => {
             // Har bir badge uchun qat'iy o'rin (soat strelkasi bo'yicha: 1 → 2 → ... → 12)
             const slot = SEAT_SLOTS[player.badge];
@@ -7401,6 +7414,10 @@ window.contactAdmin = () => {
                         <div class="adm-amt"><input id="admAmt${i}" type="number" inputmode="numeric" min="1" placeholder="Yurak soni">
                             <button class="adm-btn" onclick="admHearts(${i},1)">Qo'shish</button>
                             <button class="adm-btn r" onclick="admHearts(${i},-1)">Ayirish</button></div>
+                        ${window.API_ON && myRole() === 'super' ? [['smile', '😊 Smayl', 'Smayl soni'], ['music', '🎵 Musiqa', 'Musiqa soni'], ['kiss', '💋 O\'pich', 'O\'pich soni'], ['like', '❤️ Yoqtirish', 'Yoqtirish soni'], ['collect', '💞 Yoqtirish olgan', 'Soni']].map(([k, t, ph]) => `<div class="adm-lbl">${t} berish${adm.stats && adm.stats.id === p.id ? ' (hozir: ' + admFmt(adm.stats[k]) + ')' : ''}</div>
+                        <div class="adm-amt"><input id="adm_${k}${i}" type="number" inputmode="numeric" min="1" placeholder="${ph}">
+                            <button class="adm-btn" onclick="admGive(${i},'${k}',1)">Qo'shish</button>
+                            <button class="adm-btn r" onclick="admGive(${i},'${k}',-1)">Ayirish</button></div>`).join('') : ''}
                         ${admCanBan(p) ? `<button class="adm-ban ${p.banned ? 'un' : ''}" onclick="admBan(${i})">${p.banned ? '✅ Blokdan chiqarish' : "🚫 O'yindan bloklash"}</button>` : ''}
                     </div>` : ''}
                 </div>`;
@@ -7777,6 +7794,7 @@ window.contactAdmin = () => {
             if (r.superId) SUPER_ADMIN_ID = r.superId;
             adm.admins = r.admins; adm.bans = r.bans; adm.banned = r.bans.map(x => x.id); adm.reports = r.reports; adm.log = r.log;
             players.forEach(p => p.banned = adm.banned.includes(p.id));
+            if (r.stats) adm.stats = r.stats;
             adm.requests = r.requests || []; adm.lastPending = !!r.pending;
             setRole(r.role); renderPlayers();
             if (document.getElementById('adminModal').classList.contains('open')) renderAdmin();
@@ -7790,6 +7808,16 @@ window.contactAdmin = () => {
             if (await admin('hearts', { id: p.id, delta: sign * n })) {
                 if (adm.lastPending) { showToast("So'rov bosh adminga yuborildi"); return; }
                 if (i === 0) apply(await call('me')); else p.hearts = Math.max(0, p.hearts + sign * n);
+                renderAdmin(); showToast('Bajarildi');
+            }
+        };
+        const localToggle = admToggle;
+        admToggle = function (i) { localToggle(i); if (admOpenIdx === i && myRole() === 'super') admin('list', { id: players[i].id }); };
+        window.admGive = async (i, what, sign) => {
+            const p = players[i], n = Math.floor(Number((document.getElementById('adm_' + what + i) || {}).value));
+            if (!(n > 0 && n <= 1000000)) { showToast('1 dan 1 000 000 gacha son kiriting'); return; }
+            if (await admin('give', { id: p.id, what, delta: sign * n })) {
+                apply(await call('me'));
                 renderAdmin(); showToast('Bajarildi');
             }
         };
@@ -8242,17 +8270,46 @@ window.contactAdmin = () => {
   function showResult(r) {
     if (document.getElementById('lgResult')) return;
     const d = document.createElement('div'); d.id = 'lgResult';
-    d.style.cssText = 'position:fixed;inset:0;z-index:6000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center';
-    const move = r.next > r.league ? `⬆️ ${NAMES[r.next]}ga ko‘tarildingiz` : r.next < r.league ? `⬇️ ${NAMES[r.next]}ga tushdingiz` : `${NAMES[r.league]}da qoldingiz`;
-    const gifts = r.gifts ? `<div style="margin-top:10px;font-size:13px">Liga sovg‘alari 3 kunga ochildi:</div><div style="display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:6px;font-size:34px">${window.LG_GIFTS.map(k => gHTML(k)).join('')}</div>` : '';
-    d.innerHTML = `<div style="width:min(300px,84vw);background:#fff;color:#333;border-radius:18px;padding:18px 16px;text-align:center">
-      <img src="${LG_CUPS[r.league] || LG_CUPS[0]}" alt="" style="width:90px;height:90px;object-fit:contain">
-      <div style="font-size:19px;font-weight:700">Liga yakunlandi</div>
-      <div style="margin-top:4px">${NAMES[r.league]}: <b>${r.place}-o‘rin</b>, ${r.points} ball</div>
-      ${r.hearts ? `<div style="margin-top:8px;font-size:22px;font-weight:800;color:#e3340f">❤️ +${r.hearts}</div>` : '<div style="margin-top:8px;font-size:13px;color:#888">Bu safar sovg‘a yo‘q (1–10-o‘rinlarga beriladi)</div>'}
-      ${gifts}<div style="margin-top:10px;font-size:13px">${move}</div>
-      <button class="leave-btn" style="display:block;margin:14px auto 0;width:140px;height:34px">Yaxshi</button></div>`;
-    d.querySelector('button').onclick = e => { e.stopPropagation(); window.apiCall('league-seen').then(() => d.remove(), () => d.remove()); };
+    d.style.cssText = 'position:fixed;inset:0;z-index:6000;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center';
+    const css = `<style>
+      #lgResult .w{position:relative;width:min(352px,90vw);background:#fff;color:#222;border-radius:18px;padding:14px 16px 16px;text-align:center;box-sizing:border-box;animation:lgIn .28s ease-out}
+      #lgResult .t{color:#b9bfc6;font-size:15px}
+      #lgResult p{margin:8px 0;font-size:15px;line-height:1.4}
+      #lgResult button{position:relative;border:0;border-radius:8px;background:#97c932;color:#fff;font-size:15px;padding:11px 24px;margin-top:10px;cursor:pointer}
+      #lgResult .rays{background:radial-gradient(circle,rgba(255,255,255,0) 20%,#fff 68%),repeating-conic-gradient(var(--ray) 0 12deg,#fff 12deg 30deg)}
+      #lgResult .grid{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:10px 0}
+      #lgResult .it{width:70px;height:70px;border-radius:50%;background:#eef6ff;display:flex;align-items:center;justify-content:center;font-size:44px}
+      #lgResult .it img,#lgResult .it svg{max-width:58px;max-height:58px}
+      #lgResult .cups{display:flex;align-items:center;justify-content:center;gap:14px;background:#d8ecfd;border-radius:16px;padding:14px;margin:16px 6px}
+      #lgResult .cups img{width:104px;height:104px;object-fit:contain}
+      #lgResult .cups b{font-size:44px;color:#fff}
+    </style>`;
+    const box = open => `<svg viewBox="0 0 100 ${open ? 110 : 100}" width="${open ? 90 : 120}">
+      <path d="M50 30C40 5 12 8 18 22c3 9 20 9 32 8zM50 30C60 5 88 8 82 22c-3 9-20 9-32 8z" fill="#52b8ff"/>
+      <rect x="10" y="30" width="80" height="18" rx="3" fill="#ff5c86"/>${open ? '<rect x="14" y="48" width="72" height="14" fill="#8e1038"/>' : ''}
+      <rect x="14" y="${open ? 62 : 48}" width="72" height="44" rx="3" fill="#f23d6b"/>
+      <path d="M42 30h16v18H42zM42 ${open ? 62 : 48}h16v44H42z" fill="#3b93f7"/></svg>`;
+    const step = (html, label, next) => {
+      d.innerHTML = `${css}<div class="w">${html}<button>${label}</button></div>`;
+      d.querySelector('button').onclick = e => { e.stopPropagation(); next(); };
+    };
+    const cup = n => `<img src="${LG_CUPS[n] || LG_CUPS[0]}" alt="">`;
+    const up = r.next > r.league, down = r.next < r.league;
+    const text = up ? "Siz keyingi ligaga o‘tasiz!<br>Sizni yanada zo‘r sovrinlar kutmoqda!"
+      : down ? "Siz oldingi ligaga tushasiz.<br>Keyingi safar albatta qaytasiz!"
+      : "Siz shu ligada qolasiz.<br>Lekin keyingi safar albatta yutasiz!";
+    const result = () => step(`<div class="t">${up ? 'Tabriklaymiz!' : 'Natija'}</div>
+        <div class="${up ? 'rays' : ''}" style="--ray:#e3f1ff"><div class="cups">${up || down ? cup(r.league) + '<b>›</b>' + cup(r.next) : cup(r.league)}</div></div>
+        <p>${text}</p>`, 'Davom etish',
+        () => window.apiCall('league-seen').then(() => d.remove(), () => d.remove()));
+    const reward = () => step(`<div style="margin-top:-52px">${box(true)}</div>
+        <div class="t" style="font-size:13px">${r.place}-o‘rin uchun mukofot</div>
+        <div class="grid">${r.hearts ? `<div class="it" style="background:none"><svg viewBox="0 0 24 22" style="width:64px;height:58px"><path d="M12 21C5 16 1 12 1 7a5.5 5.5 0 0 1 11-1 5.5 5.5 0 0 1 11 1c0 5-4 9-11 14z" fill="#f2541b"/><text x="12" y="12" text-anchor="middle" font-size="8" font-weight="700" fill="#fff">+${r.hearts}</text></svg></div>` : ''}${r.gifts ? window.LG_GIFTS.map(k => `<div class="it">${gHTML(k)}</div>`).join('') : ''}</div>
+        ${r.gifts ? '<div class="t" style="font-size:12px">Liga sovg‘alari 3 kunga ochildi</div>' : ''}`, 'Olish', result);
+    if (r.hearts || r.gifts) step(`<div class="t">${NAMES[r.league]}</div>
+        <p>Musobaqa natijalariga ko‘ra quyidagi sovrinlarni olasiz:</p>
+        <div class="rays" style="--ray:#fff0c9;padding:16px 0">${box(false)}</div>`, 'Ochish', reward);
+    else result();
     document.body.appendChild(d);
   }
   const load = () => window.apiCall && window.apiCall('league').then(set);
