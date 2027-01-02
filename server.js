@@ -44,6 +44,10 @@ CREATE INDEX IF NOT EXISTS idx_ref_inviter ON referrals(inviter_id);
 for (const [col, def] of [['stars', 'INTEGER NOT NULL DEFAULT 0'], ['avatar', 'TEXT'], ['music', 'INTEGER NOT NULL DEFAULT 0'], ['smiles', 'INTEGER NOT NULL DEFAULT 0'], ['gifts_total', 'INTEGER NOT NULL DEFAULT 0'], ['b_double', 'INTEGER NOT NULL DEFAULT 10'], ['b_kiss', 'INTEGER NOT NULL DEFAULT 29'], ['gender', 'TEXT'], ['age', 'INTEGER'], ['smile_wallet', 'INTEGER NOT NULL DEFAULT 0'], ['league_kisses', 'INTEGER NOT NULL DEFAULT 0']]) {
   if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${def}`);
 }
+if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'collect_bonus')) db.exec('ALTER TABLE users ADD COLUMN collect_bonus INTEGER NOT NULL DEFAULT 0');
+// 💞 yoqtirish olgan = o'zidagi muxlislar qiymati + Lider qo'lda bergani
+const COLLECT_SRC = 'SELECT id, SUM(v) v FROM (SELECT holder_id id, value v FROM fans WHERE holder_id IS NOT NULL UNION ALL SELECT id, collect_bonus v FROM users WHERE collect_bonus > 0) GROUP BY id';
+const collectOfUser = id => (db.prepare(`SELECT v FROM (${COLLECT_SRC}) WHERE id = ?`).get(id) || { v: 0 }).v;
 db.exec(`
 CREATE TABLE IF NOT EXISTS admins (id INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS bans (id INTEGER PRIMARY KEY);
@@ -112,7 +116,7 @@ function state(id) {
     kissRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE kisses > ?').get(u.kisses).c,
     smileRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE smiles > ?').get(u.smiles || 0).c,
     musicRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE music > ?').get(u.music || 0).c,
-    collect: db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ?').get(id).v,
+    collect: collectOfUser(id),
     likes: (db.prepare('SELECT value - 1 v FROM fans WHERE owner_id = ? AND holder_id IS NOT NULL AND value > 1').get(id) || { v: 0 }).v
   };
 }
@@ -297,9 +301,9 @@ app.post('/api/board', auth, (req, res) => {
     mine = mr ? mr.v : 0;
     rank = db.prepare('SELECT COUNT(*) + 1 c FROM fans WHERE holder_id IS NOT NULL AND value - 1 > ?').get(mine).c;
   } else if (tab === 'collect') {
-    top = db.prepare('SELECT u.id, u.name, u.avatar img, c.v FROM (SELECT holder_id id, SUM(value) v FROM fans WHERE holder_id IS NOT NULL GROUP BY holder_id) c JOIN users u ON u.id = c.id WHERE c.v > 0 ORDER BY c.v DESC, u.id LIMIT ?').all(limit);
-    mine = db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ?').get(me).v;
-    rank = db.prepare('SELECT COUNT(*) + 1 c FROM (SELECT SUM(value) v FROM fans WHERE holder_id IS NOT NULL GROUP BY holder_id) WHERE v > ?').get(mine).c;
+    top = db.prepare(`SELECT u.id, u.name, u.avatar img, c.v FROM (${COLLECT_SRC}) c JOIN users u ON u.id = c.id WHERE c.v > 0 ORDER BY c.v DESC, u.id LIMIT ?`).all(limit);
+    mine = collectOfUser(me);
+    rank = db.prepare(`SELECT COUNT(*) + 1 c FROM (${COLLECT_SRC}) WHERE v > ?`).get(mine).c;
   } else if (tab === 'music' || tab === 'smile') {
     const col = tab === 'music' ? 'music' : 'smiles';
     top = db.prepare(`SELECT id, name, avatar img, ${col} v FROM users WHERE ${col} > 0 ORDER BY ${col} DESC, id LIMIT ?`).all(limit);
@@ -504,8 +508,8 @@ app.post('/api/player', auth, async (req, res, next) => { try {
   const u = q.get.get(id);
   if (!u) return res.status(404).json({ error: 'no target' });
   const bio = await bioOf(id);
-  const collect = db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ?').get(id).v;
-  const collectRank = db.prepare('SELECT COUNT(*) + 1 c FROM (SELECT SUM(value) v FROM fans WHERE holder_id IS NOT NULL GROUP BY holder_id) WHERE v > ?').get(collect).c;
+  const collect = collectOfUser(id);
+  const collectRank = db.prepare(`SELECT COUNT(*) + 1 c FROM (${COLLECT_SRC}) WHERE v > ?`).get(collect).c;
   // ❤️ (muxlis qiymati) reytingidagi o'rni: /api/board 'likes' bilan bir xil formula
   const lf = db.prepare('SELECT value - 1 v FROM fans WHERE owner_id = ? AND holder_id IS NOT NULL AND value > 1').get(id);
   const likesRank = lf ? db.prepare('SELECT COUNT(*) + 1 c FROM fans WHERE holder_id IS NOT NULL AND value - 1 > ?').get(lf.v).c : 0;
@@ -624,6 +628,20 @@ app.post('/api/admin', auth, (req, res) => {
       q.setHearts.run(Math.max(0, u.hearts + d), id);
       log(`${nameOf(id)}: ${d > 0 ? '+' : ''}${d} ❤️`);
     }
+  } else if (b.action === 'give') {
+    // Smayl, musiqa va o'pich: faqat Bosh lider
+    const G = { smile: ['smile_wallet', '😊'], music: ['music', '🎵'], kiss: ['kisses', '💋'], like: ['value', '❤️ yoqtirish'], collect: ['collect_bonus', '💞 yoqtirish olgan'] };
+    const g = Object.prototype.hasOwnProperty.call(G, b.what) && G[b.what], u = validId && q.get.get(id), d = Math.trunc(Number(b.delta));
+    if (role !== 'super') return deny(403, 'forbidden');
+    if (!g || !u || !d || Math.abs(d) > 1000000) return deny(400, 'bad request');
+    // ❤️ yoqtirish soni muxlis qiymatida turadi (son = value - 1), qolganlari users jadvalida
+    if (b.what === 'like') fanQ.ensure.run(id);
+    const cur = b.what === 'like' ? fanQ.get.get(id).value - 1 : u[g[0]];
+    const real = Math.max(0, cur + d) - cur;
+    db.prepare(b.what === 'like' ? 'UPDATE fans SET value = value + ? WHERE owner_id = ?' : `UPDATE users SET ${g[0]} = ${g[0]} + ? WHERE id = ?`).run(real, id);
+    // qo'lda berilgan o'pich liga shartiga (5 ta) sanalmaydi — qoida hammaga bir xil
+    if (b.what === 'kiss') db.prepare('UPDATE users SET lg_base = lg_base + ? WHERE id = ?').run(real, id);
+    log(`${nameOf(id)}: ${real > 0 ? '+' : ''}${real} ${g[1]}`);
   } else if (b.action === 'approveHearts' || b.action === 'rejectHearts') {
     if (role !== 'super') return deny(403, 'forbidden');
     const ok = b.action === 'approveHearts';
@@ -643,7 +661,9 @@ app.post('/api/admin', auth, (req, res) => {
   } else if (b.action === 'closeReport') {
     db.prepare('DELETE FROM reports WHERE rid = ?').run(Math.floor(Number(b.rid)) || 0);
   } else if (b.action !== 'list') return deny(400, 'bad request');
+  const su = validId && roleOf(me) === 'super' ? q.get.get(id) : null;
   res.json({
+    stats: su ? { id, smile: su.smile_wallet, music: su.music, kiss: su.kisses, like: ((fanQ.get.get(id) || { value: 1 }).value) - 1, collect: collectOfUser(id) } : null,
     role: roleOf(me),
     superId: ADMIN_ID,
     pending,
