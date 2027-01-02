@@ -118,6 +118,55 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
   const dropGifts = gifts => Object.keys(gifts).forEach(ic => delete gifts[ic]);
   const giftFeed = [];           // oxirgi tashlangan sovg'alar (lenta uchun)
 
+  // ---------- Do'stlik va shaxsiy xabarlar ----------
+  const FR_PRICE = 100;
+  db.exec(`CREATE TABLE IF NOT EXISTS friends (a INTEGER, b INTEGER, PRIMARY KEY (a, b));
+    CREATE TABLE IF NOT EXISTS friend_req (a INTEGER, b INTEGER, PRIMARY KEY (a, b));
+    CREATE TABLE IF NOT EXISTS dms (id INTEGER PRIMARY KEY, a INTEGER, b INTEGER, text TEXT, ts INTEGER, seen INTEGER DEFAULT 0)`);
+  const isFriend = (a, b) => !!db.prepare('SELECT 1 FROM friends WHERE a = ? AND b = ?').get(a, b);
+  const hasReq = (a, b) => !!db.prepare('SELECT 1 FROM friend_req WHERE a = ? AND b = ?').get(a, b);
+  const card = id => { const u = q.get.get(id) || {}; return { id, name: u.name || 'Player', img: u.avatar || '' }; };
+  const toUser = (id, o) => { const c = online.get(id); if (c) send(c, o); };
+  const askTx = db.transaction((me, to) => {
+    const u = q.get.get(me);
+    if (!u || u.hearts < FR_PRICE) return null;
+    q.setHearts.run(u.hearts - FR_PRICE, me);
+    db.prepare('INSERT INTO friend_req (a, b) VALUES (?, ?)').run(me, to);
+    return u.hearts - FR_PRICE;
+  });
+  function onFriend(c, msg) {
+    const to = Number(msg.to), t = tables.get(c.tableId);
+    if (!t || !members(t).some(x => x.id === to) || to === c.id || isFriend(c.id, to) || hasReq(c.id, to)) return;
+    if (hasReq(to, c.id)) return send(c, { t: 'fr_req', m: Object.assign(card(to), { from: to }) });   // u allaqachon taklif yuborgan
+    const hearts = askTx(c.id, to);
+    if (hearts === null) return send(c, { t: 'toast', m: '100 ❤️ yetarli emas' });
+    send(c, { t: 'fr_sent', to, hearts });
+    toUser(to, { t: 'fr_req', m: Object.assign(card(c.id), { from: c.id }) });
+  }
+  function onFriendAnswer(c, msg) {
+    const from = Number(msg.to);
+    if (!db.prepare('DELETE FROM friend_req WHERE a = ? AND b = ?').run(from, c.id).changes) return;
+    const ok = msg.ok === true;
+    if (ok) for (const [a, b] of [[c.id, from], [from, c.id]]) db.prepare('INSERT OR IGNORE INTO friends (a, b) VALUES (?, ?)').run(a, b);
+    toUser(from, { t: 'fr_ans', m: Object.assign(card(c.id), { from: c.id, ok }) });
+  }
+  function onDm(c, msg) {
+    const to = Number(msg.to), text = String(msg.text || '').trim().slice(0, 300), now = Date.now();
+    if (!text || !isFriend(c.id, to) || now - (c.lastDm || 0) < 600) return;
+    c.lastDm = now;
+    db.prepare('INSERT INTO dms (a, b, text, ts) VALUES (?, ?, ?, ?)').run(c.id, to, text, now);
+    send(c, { t: 'dm', m: { from: c.id, to, text, peer: card(to) } });
+    toUser(to, { t: 'dm', m: { from: c.id, to, text, peer: card(c.id) } });
+  }
+  // Kirganda: do'stlar, yozishmalar (oxirgi 200 ta) va javobsiz takliflar
+  function sendSocial(c) {
+    const friends = db.prepare('SELECT b FROM friends WHERE a = ?').all(c.id).map(r => card(r.b));
+    const sent = db.prepare('SELECT b FROM friend_req WHERE a = ?').all(c.id).map(r => r.b);
+    const msgs = db.prepare('SELECT a, b, text, seen FROM dms WHERE a = ? OR b = ? ORDER BY id DESC LIMIT 200').all(c.id, c.id).reverse();
+    send(c, { t: 'fr_init', friends, sent, msgs });
+    for (const r of db.prepare('SELECT a FROM friend_req WHERE b = ?').all(c.id)) send(c, { t: 'fr_req', m: Object.assign(card(r.a), { from: r.a }) });
+  }
+
   const send = (c, o) => { if (c.ws.readyState === 1) c.ws.send(JSON.stringify(o)); };
   const members = t => t.seats.filter(Boolean);
   const cast = (t, o, except) => { for (const c of members(t)) if (c !== except) send(c, o); };
@@ -480,6 +529,7 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
         join(c, first);
         c.since = Date.now();
         send(c, { t: 'ach', ach: ach.get(c.id) });
+        sendSocial(c);
         return;
       }
       // Ulanib turgan o'yinchi bloklansa, darhol uziladi
@@ -488,6 +538,10 @@ module.exports = function setupTables({ server, verifyInitData, db, q, ensureUse
         case 'spin': { const t = tables.get(c.tableId); if (t && t.phase === 'await' && t.turn === c.seat) doSpin(t); break; }
         case 'choice': onChoice(c, msg); break;
         case 'chat': onChat(c, msg); break;
+        case 'fr': onFriend(c, msg); break;
+        case 'fr_ans': onFriendAnswer(c, msg); break;
+        case 'dm': onDm(c, msg); break;
+        case 'dm_read': db.prepare('UPDATE dms SET seen = 1 WHERE a = ? AND b = ?').run(Number(msg.peer) || 0, c.id); break;
         case 'kick': onKick(c, msg); break;
         case 'rescue': onRescue(c, msg); break;
         case 'gift': onGift(c, msg); break;
