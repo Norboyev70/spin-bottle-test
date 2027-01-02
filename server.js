@@ -10,18 +10,30 @@ const BOT_TOKEN = env.BOT_TOKEN || '';
 const BOT_USERNAME = env.BOT_USERNAME || '';
 const APP_SHORT_NAME = env.APP_SHORT_NAME || '';
 const PORT = Number(env.PORT) || 3000;
-const START_HEARTS = Number(env.START_HEARTS ?? 10000);
+const START_HEARTS = Number(env.START_HEARTS ?? 0);
 const KISS_TARGET = Number(env.REF_KISS_TARGET) || 100;
 const REWARD = Number(env.REF_REWARD) || 100;
 const REWARD_PREMIUM = Number(env.REF_REWARD_PREMIUM) || 100;
 const DAILY_REWARD = Number(env.DAILY_REWARD) || 10;
+const TUTORIAL_REWARD = Number(env.TUTORIAL_REWARD) || 12;   // mashqni tugatgan yangi o'yinchiga
 const DAY = 24 * 3600 * 1000;
 const ADMIN_ID = Number(env.ADMIN_ID) || 8711342484;          // Bosh lider
 
 if (!BOT_TOKEN) { console.error('BOT_TOKEN yozilmagan (.env faylini tekshiring)'); process.exit(1); }
 
 // ---------- Baza ----------
-const db = new Database(env.DB_FILE || './data.sqlite');
+// BIR MARTALIK 0 dan boshlash: eski baza o'chirilmaydi, nomi o'zgaradi. Belgi fayli bor bo'lsa qayta ishlamaydi.
+const DB_PATH = env.DB_FILE || './data.sqlite';
+{
+  const fs = require('fs'), mark = DB_PATH + '.yangi-boshlandi';
+  if (!fs.existsSync(mark)) {
+    const stamp = '.eski-' + Date.now();
+    for (const end of ['', '-wal', '-shm']) if (fs.existsSync(DB_PATH + end)) fs.renameSync(DB_PATH + end, DB_PATH + stamp + end);
+    fs.writeFileSync(mark, new Date().toISOString());
+    console.log("O'yin 0 dan boshlandi. Eski baza:", DB_PATH + stamp);
+  }
+}
+const db = new Database(DB_PATH);
 db.pragma('journal_mode = WAL');
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (
@@ -45,6 +57,11 @@ for (const [col, def] of [['stars', 'INTEGER NOT NULL DEFAULT 0'], ['avatar', 'T
   if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${def}`);
 }
 if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'collect_bonus')) db.exec('ALTER TABLE users ADD COLUMN collect_bonus INTEGER NOT NULL DEFAULT 0');
+// Mashq stoli: ustun birinchi qo'shilganda eski (profili to'ldirilgan) o'yinchilar "o'tgan" deb belgilanadi
+if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'tut_done')) {
+  db.exec('ALTER TABLE users ADD COLUMN tut_done INTEGER NOT NULL DEFAULT 0');
+  db.exec('UPDATE users SET tut_done = 1 WHERE gender IS NOT NULL');
+}
 // 💞 yoqtirish olgan = o'zidagi muxlislar qiymati + Lider qo'lda bergani
 const COLLECT_SRC = 'SELECT id, SUM(v) v FROM (SELECT holder_id id, value v FROM fans WHERE holder_id IS NOT NULL UNION ALL SELECT id, collect_bonus v FROM users WHERE collect_bonus > 0) GROUP BY id';
 const collectOfUser = id => (db.prepare(`SELECT v FROM (${COLLECT_SRC}) WHERE id = ?`).get(id) || { v: 0 }).v;
@@ -110,6 +127,7 @@ function state(id) {
     invited: q.invited.get(id).c, earned: q.earned.get(id).s,
     bottles: db.prepare('SELECT bottle FROM bottles WHERE user_id = ?').all(id).map(r => r.bottle),
     streak: streakOf(u),
+    tut: !!u.tut_done,
     ach: ach.get(id),
     link: linkFor(id), dailyReadyAt: u.daily_at ? u.daily_at + DAY : 0,
     music: u.music || 0, smiles: u.smiles || 0, giftsTotal: u.gifts_total || 0,
@@ -193,6 +211,15 @@ app.post('/api/profile', auth, (req, res) => {
   if ((g !== 'M' && g !== 'F') || !(age >= 18 && age <= 99)) return res.status(400).json({ error: 'bad profile' });
   q.setProfile.run(g, age, id);
   res.json(state(id));
+});
+
+// Mashq tugadi: sovg'a yurak faqat bir marta (shart UPDATE ichida, ikki marta yozilmaydi)
+const finishTut = db.prepare('UPDATE users SET hearts = hearts + ?, tut_done = 1 WHERE id = ? AND tut_done = 0 AND gender IS NOT NULL');
+app.post('/api/tutorial', auth, (req, res) => {
+  const id = req.tg.id;
+  if (!q.get.get(id)) return res.status(404).json({ error: 'no user' });
+  const got = finishTut.run(TUTORIAL_REWARD, id).changes ? TUTORIAL_REWARD : 0;
+  res.json({ ok: true, got, state: state(id) });
 });
 
 // ---------- Kunlik maqtovlar ----------
@@ -609,6 +636,49 @@ const decideHearts = db.transaction((rid, approve) => {
   if (approve) q.addHearts.run(r.delta, r.target_id);
   return r;
 });
+// ---------- Yutuq mukofoti: har bir yulduzcha uchun bir marta yurak ----------
+const ACH_PRIZE = [3, 6, 9, 15, 20];   // 1–5-yulduz
+db.exec('CREATE TABLE IF NOT EXISTS ach_paid (user_id INTEGER NOT NULL, name TEXT NOT NULL, level INTEGER NOT NULL, PRIMARY KEY (user_id, name, level))');
+const achPay = db.transaction(id => {
+  const u = q.get.get(id);
+  if (!u) return { hearts: 0, stars: 0, list: [] };
+  const a = ach.get(id);
+  const sum = (obj, ...keys) => keys.reduce((t, k) => t + (obj['png_' + k] || 0), 0);
+  const got = (...k) => sum(a.got, ...k), sent = (...k) => sum(a.sent, ...k), row = g => a.best[g] || 0, flag = f => a.flag[f] || 0;
+  const A = [50, 100, 200, 500, 1000], B = [10, 20, 50, 100, 200];
+  // [nomi, bosqichlar, joriy qiymat] — nom va bosqichlar index.html dagi achievementDefs bilan bir xil
+  const list = [
+    ["Birinchi o'pish", [1, 5, 10, 25, 50], u.kisses], ['Raundlar', [1, 10, 50, 100, 500], a.rounds], ['Saxiy', [1, 5, 10, 25, 50], a.sentN],
+    ['Omadli', A, u.hearts], ['Yulduzcha', [10, 50, 100, 250, 500], u.stars], ['Liga', [1], u.kisses + u.lg_sent - u.lg_base >= 5 ? 1 : 0],
+    ['Profil', [1], u.age ? 1 : 0], ['Shisha ustasi', [1], db.prepare('SELECT COUNT(*) c FROM bottles WHERE user_id = ?').get(id).c ? 1 : 0],
+    ['Yangi kelgan', [1], a.rounds], ['Qurbaqa malika', [1], flag('frog')], ['Ivan shahzoda', [1], flag('ivan')], ['8-mart', [5], row('flower')],
+    ['Qizlar bazmi', [1], flag('girls')], ['Jek Chumchuq', B, sent('piratehat')], ['Dengizchilar kuni', [1], flag('navy')],
+    ['Liga: Pro', [100], u.stars], ['Liga: Magistr', [500], u.stars], ['Liga: Chempion', [1000], u.stars], ['Liga: Oshiq', [200], u.stars],
+    ['Kinoman', [5, 20, 50, 100, 200], got('oscar')], ['Bolalar bayrami', [1], flag('toys')], ['Shirinliklar ishqibozi', [5, 10, 20], row('sweet')],
+    ['Kupidon', B, got('cupidheart')], ['Miya egasi', B, got('slug') + sent('slug')], ['Barista', [5, 10, 20], row('coffee')],
+    ['Somelye', B, got('wine')], ["Tog'lik", B, got('lemonwater')], ['Achchiq qalampir', B, got('chili')], ['Sportchi', B, got('milk')],
+    ['Doimiy mehmon', [10, 20, 30], a.run], ['Xeminguey', B, got('mojito')], ['Guru', [30, 90, 365], a.days], ['Fanat', [30, 60, 180, 300, 600], a.mins],
+    ["To'y", [1], flag('wed')], ['Barmen', [5, 10, 20], row('alco')], ['Meksika', B, got('strawhat')], ['Janob Pomidor', [5, 10, 20, 50, 100], got('g_tomato')],
+    ['Zargar', [5, 10, 20, 50], sent('weddingring1', 'weddingring2', 'weddingring3', 'weddingring4')],
+    ["Qahvaxo'r", [1, 3, 5, 10, 20], sent('latte', 'coffeephoto', 'starbucks')], ["Tog' shohi", [50, 100, 300, 500, 1000], a.table],
+    ['Ekstravert', [3, 10, 20, 40, 70], q.invited.get(id).c], ['Kuba', B, got('romcola')], ['Hushyor', [10], row('soft')],
+    ["Yig'in", [1], flag('caps')], ["O'lik sandig'i", [1], flag('chest')], ['Daniya shahzodasi', [5, 10, 20, 50, 100], got('crown', 'g_crown1', 'g_crown2', 'g_crown3')],
+    ['Motsart', [1], flag('mozart')]
+  ];
+  const add = db.prepare('INSERT OR IGNORE INTO ach_paid (user_id, name, level) VALUES (?, ?, ?)');
+  let hearts = 0, stars = 0;
+  const paid = [];   // klient har biriga alohida oyna ko'rsatadi
+  for (const [name, lv, value] of list) lv.forEach((need, i) => {
+    if (value >= need && add.run(id, name, i + 1).changes) { hearts += ACH_PRIZE[i]; stars++; paid.push({ name, level: i + 1, hearts: ACH_PRIZE[i] }); }
+  });
+  if (hearts) q.addHearts.run(hearts, id);
+  return { hearts, stars, list: paid };
+});
+app.post('/api/ach-claim', auth, (req, res) => {
+  const r = achPay(req.tg.id);
+  res.json(Object.assign(r, r.hearts ? { state: state(req.tg.id) } : {}));
+});
+
 app.post('/api/admin', auth, (req, res) => {
   const me = req.tg.id, role = roleOf(me), b = req.body || {};
   if (role === 'user') return res.status(403).json({ error: 'forbidden' });
