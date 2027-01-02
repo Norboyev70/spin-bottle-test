@@ -541,7 +541,7 @@ app.post('/api/streak', auth, (req, res) => {
 });
 
 // ---------- Shishalar: Yashil tekin, qolganlari bir marta sotib olinadi ----------
-const BOTTLE_PRICE = 5, BOTTLES = ['kema', 'foil', 'toj', 'konyak', 'shampan2027', 'milk', 'lemonade', 'sprite', 'vip', 'baby', 'jack', 'cola', 'safir'];
+const BOTTLE_PRICE = 5, BOTTLES = ['kema', 'foil', 'toj', 'konyak', 'shampan2027', 'milk', 'lemonade', 'sprite', 'vip', 'baby', 'jack', 'cola', 'safir', 'fanta', 'phoenix', 'standart'];
 db.exec('CREATE TABLE IF NOT EXISTS bottles (user_id INTEGER NOT NULL, bottle TEXT NOT NULL, PRIMARY KEY (user_id, bottle))');
 const bottlePrice = b => b === 'shampan2027' ? 3 : BOTTLE_PRICE;
 const buyBottle = db.transaction((me, bottle) => {
