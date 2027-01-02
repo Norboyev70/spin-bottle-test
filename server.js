@@ -15,25 +15,13 @@ const KISS_TARGET = Number(env.REF_KISS_TARGET) || 100;
 const REWARD = Number(env.REF_REWARD) || 100;
 const REWARD_PREMIUM = Number(env.REF_REWARD_PREMIUM) || 100;
 const DAILY_REWARD = Number(env.DAILY_REWARD) || 10;
-const TUTORIAL_REWARD = Number(env.TUTORIAL_REWARD) || 12;   // mashqni tugatgan yangi o'yinchiga
 const DAY = 24 * 3600 * 1000;
 const ADMIN_ID = Number(env.ADMIN_ID) || 8711342484;          // Bosh lider
 
 if (!BOT_TOKEN) { console.error('BOT_TOKEN yozilmagan (.env faylini tekshiring)'); process.exit(1); }
 
 // ---------- Baza ----------
-// BIR MARTALIK 0 dan boshlash: eski baza o'chirilmaydi, nomi o'zgaradi. Belgi fayli bor bo'lsa qayta ishlamaydi.
-const DB_PATH = env.DB_FILE || './data.sqlite';
-{
-  const fs = require('fs'), mark = DB_PATH + '.yangi-boshlandi';
-  if (!fs.existsSync(mark)) {
-    const stamp = '.eski-' + Date.now();
-    for (const end of ['', '-wal', '-shm']) if (fs.existsSync(DB_PATH + end)) fs.renameSync(DB_PATH + end, DB_PATH + stamp + end);
-    fs.writeFileSync(mark, new Date().toISOString());
-    console.log("O'yin 0 dan boshlandi. Eski baza:", DB_PATH + stamp);
-  }
-}
-const db = new Database(DB_PATH);
+const db = new Database(env.DB_FILE || './data.sqlite');
 db.pragma('journal_mode = WAL');
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (
@@ -53,18 +41,9 @@ CREATE INDEX IF NOT EXISTS idx_kiss_ts ON kiss_events(ts, user_id);
 CREATE INDEX IF NOT EXISTS idx_users_referrer ON users(referrer_id);
 CREATE INDEX IF NOT EXISTS idx_ref_inviter ON referrals(inviter_id);
 `);
-for (const [col, def] of [['stars', 'INTEGER NOT NULL DEFAULT 0'], ['avatar', 'TEXT'], ['music', 'INTEGER NOT NULL DEFAULT 0'], ['smiles', 'INTEGER NOT NULL DEFAULT 0'], ['gifts_total', 'INTEGER NOT NULL DEFAULT 0'], ['b_double', 'INTEGER NOT NULL DEFAULT 10'], ['b_kiss', 'INTEGER NOT NULL DEFAULT 29'], ['gender', 'TEXT'], ['age', 'INTEGER'], ['smile_wallet', 'INTEGER NOT NULL DEFAULT 0'], ['league_kisses', 'INTEGER NOT NULL DEFAULT 0']]) {
+for (const [col, def] of [['stars', 'INTEGER NOT NULL DEFAULT 0'], ['avatar', 'TEXT'], ['music', 'INTEGER NOT NULL DEFAULT 0'], ['smiles', 'INTEGER NOT NULL DEFAULT 0'], ['gifts_total', 'INTEGER NOT NULL DEFAULT 0'], ['b_double', 'INTEGER NOT NULL DEFAULT 10'], ['b_kiss', 'INTEGER NOT NULL DEFAULT 29'], ['gender', 'TEXT'], ['age', 'INTEGER'], ['smile_wallet', 'INTEGER NOT NULL DEFAULT 0'], ['league_kisses', 'INTEGER NOT NULL DEFAULT 0'], ['tut', 'INTEGER NOT NULL DEFAULT 0']]) {
   if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${def}`);
 }
-if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'collect_bonus')) db.exec('ALTER TABLE users ADD COLUMN collect_bonus INTEGER NOT NULL DEFAULT 0');
-// Mashq stoli: ustun birinchi qo'shilganda eski (profili to'ldirilgan) o'yinchilar "o'tgan" deb belgilanadi
-if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'tut_done')) {
-  db.exec('ALTER TABLE users ADD COLUMN tut_done INTEGER NOT NULL DEFAULT 0');
-  db.exec('UPDATE users SET tut_done = 1 WHERE gender IS NOT NULL');
-}
-// 💞 yoqtirish olgan = o'zidagi muxlislar qiymati + Lider qo'lda bergani
-const COLLECT_SRC = 'SELECT id, SUM(v) v FROM (SELECT holder_id id, value v FROM fans WHERE holder_id IS NOT NULL UNION ALL SELECT id, collect_bonus v FROM users WHERE collect_bonus > 0) GROUP BY id';
-const collectOfUser = id => (db.prepare(`SELECT v FROM (${COLLECT_SRC}) WHERE id = ?`).get(id) || { v: 0 }).v;
 db.exec(`
 CREATE TABLE IF NOT EXISTS admins (id INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS bans (id INTEGER PRIMARY KEY);
@@ -122,19 +101,18 @@ const linkFor = id => `https://t.me/${BOT_USERNAME}${APP_SHORT_NAME ? '/' + APP_
 function state(id) {
   const u = q.get.get(id);
   return {
-    hearts: u.hearts, smileWallet: u.smile_wallet, boosters: { double: u.b_double, kiss: u.b_kiss }, role: roleOf(id), kisses: u.kisses, stars: u.stars, gender: u.gender || null, age: u.age || null,
+    hearts: u.hearts, smileWallet: u.smile_wallet, boosters: { double: u.b_double, kiss: u.b_kiss }, role: roleOf(id), tut: !!u.tut, kisses: u.kisses, stars: u.stars, gender: u.gender || null, age: u.age || null,
     rank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE stars > ?').get(u.stars).c,
     invited: q.invited.get(id).c, earned: q.earned.get(id).s,
     bottles: db.prepare('SELECT bottle FROM bottles WHERE user_id = ?').all(id).map(r => r.bottle),
     streak: streakOf(u),
-    tut: !!u.tut_done,
     ach: ach.get(id),
     link: linkFor(id), dailyReadyAt: u.daily_at ? u.daily_at + DAY : 0,
     music: u.music || 0, smiles: u.smiles || 0, giftsTotal: u.gifts_total || 0,
     kissRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE kisses > ?').get(u.kisses).c,
     smileRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE smiles > ?').get(u.smiles || 0).c,
     musicRank: db.prepare('SELECT COUNT(*) + 1 c FROM users WHERE music > ?').get(u.music || 0).c,
-    collect: collectOfUser(id),
+    collect: db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ?').get(id).v,
     likes: (db.prepare('SELECT value - 1 v FROM fans WHERE owner_id = ? AND holder_id IS NOT NULL AND value > 1').get(id) || { v: 0 }).v
   };
 }
@@ -213,13 +191,14 @@ app.post('/api/profile', auth, (req, res) => {
   res.json(state(id));
 });
 
-// Mashq tugadi: sovg'a yurak faqat bir marta (shart UPDATE ichida, ikki marta yozilmaydi)
-const finishTut = db.prepare('UPDATE users SET hearts = hearts + ?, tut_done = 1 WHERE id = ? AND tut_done = 0 AND gender IS NOT NULL');
+// Yangi o'yinchi mashqni tugatdi: 12 ❤️ faqat bir marta beriladi
+const TUT_REWARD = 12;
+const finishTut = db.prepare('UPDATE users SET tut = 1, hearts = hearts + ? WHERE id = ? AND tut = 0');
 app.post('/api/tutorial', auth, (req, res) => {
   const id = req.tg.id;
   if (!q.get.get(id)) return res.status(404).json({ error: 'no user' });
-  const got = finishTut.run(TUTORIAL_REWARD, id).changes ? TUTORIAL_REWARD : 0;
-  res.json({ ok: true, got, state: state(id) });
+  finishTut.run(TUT_REWARD, id);
+  res.json(Object.assign({ ok: true }, state(id)));
 });
 
 // ---------- Kunlik maqtovlar ----------
@@ -328,9 +307,9 @@ app.post('/api/board', auth, (req, res) => {
     mine = mr ? mr.v : 0;
     rank = db.prepare('SELECT COUNT(*) + 1 c FROM fans WHERE holder_id IS NOT NULL AND value - 1 > ?').get(mine).c;
   } else if (tab === 'collect') {
-    top = db.prepare(`SELECT u.id, u.name, u.avatar img, c.v FROM (${COLLECT_SRC}) c JOIN users u ON u.id = c.id WHERE c.v > 0 ORDER BY c.v DESC, u.id LIMIT ?`).all(limit);
-    mine = collectOfUser(me);
-    rank = db.prepare(`SELECT COUNT(*) + 1 c FROM (${COLLECT_SRC}) WHERE v > ?`).get(mine).c;
+    top = db.prepare('SELECT u.id, u.name, u.avatar img, c.v FROM (SELECT holder_id id, SUM(value) v FROM fans WHERE holder_id IS NOT NULL GROUP BY holder_id) c JOIN users u ON u.id = c.id WHERE c.v > 0 ORDER BY c.v DESC, u.id LIMIT ?').all(limit);
+    mine = db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ?').get(me).v;
+    rank = db.prepare('SELECT COUNT(*) + 1 c FROM (SELECT SUM(value) v FROM fans WHERE holder_id IS NOT NULL GROUP BY holder_id) WHERE v > ?').get(mine).c;
   } else if (tab === 'music' || tab === 'smile') {
     const col = tab === 'music' ? 'music' : 'smiles';
     top = db.prepare(`SELECT id, name, avatar img, ${col} v FROM users WHERE ${col} > 0 ORDER BY ${col} DESC, id LIMIT ?`).all(limit);
@@ -535,8 +514,8 @@ app.post('/api/player', auth, async (req, res, next) => { try {
   const u = q.get.get(id);
   if (!u) return res.status(404).json({ error: 'no target' });
   const bio = await bioOf(id);
-  const collect = collectOfUser(id);
-  const collectRank = db.prepare(`SELECT COUNT(*) + 1 c FROM (${COLLECT_SRC}) WHERE v > ?`).get(collect).c;
+  const collect = db.prepare('SELECT COALESCE(SUM(value), 0) v FROM fans WHERE holder_id = ?').get(id).v;
+  const collectRank = db.prepare('SELECT COUNT(*) + 1 c FROM (SELECT SUM(value) v FROM fans WHERE holder_id IS NOT NULL GROUP BY holder_id) WHERE v > ?').get(collect).c;
   // ❤️ (muxlis qiymati) reytingidagi o'rni: /api/board 'likes' bilan bir xil formula
   const lf = db.prepare('SELECT value - 1 v FROM fans WHERE owner_id = ? AND holder_id IS NOT NULL AND value > 1').get(id);
   const likesRank = lf ? db.prepare('SELECT COUNT(*) + 1 c FROM fans WHERE holder_id IS NOT NULL AND value - 1 > ?').get(lf.v).c : 0;
@@ -636,49 +615,6 @@ const decideHearts = db.transaction((rid, approve) => {
   if (approve) q.addHearts.run(r.delta, r.target_id);
   return r;
 });
-// ---------- Yutuq mukofoti: har bir yulduzcha uchun bir marta yurak ----------
-const ACH_PRIZE = [3, 6, 9, 15, 20];   // 1–5-yulduz
-db.exec('CREATE TABLE IF NOT EXISTS ach_paid (user_id INTEGER NOT NULL, name TEXT NOT NULL, level INTEGER NOT NULL, PRIMARY KEY (user_id, name, level))');
-const achPay = db.transaction(id => {
-  const u = q.get.get(id);
-  if (!u) return { hearts: 0, stars: 0, list: [] };
-  const a = ach.get(id);
-  const sum = (obj, ...keys) => keys.reduce((t, k) => t + (obj['png_' + k] || 0), 0);
-  const got = (...k) => sum(a.got, ...k), sent = (...k) => sum(a.sent, ...k), row = g => a.best[g] || 0, flag = f => a.flag[f] || 0;
-  const A = [50, 100, 200, 500, 1000], B = [10, 20, 50, 100, 200];
-  // [nomi, bosqichlar, joriy qiymat] — nom va bosqichlar index.html dagi achievementDefs bilan bir xil
-  const list = [
-    ["Birinchi o'pish", [1, 5, 10, 25, 50], u.kisses], ['Raundlar', [1, 10, 50, 100, 500], a.rounds], ['Saxiy', [1, 5, 10, 25, 50], a.sentN],
-    ['Omadli', A, u.hearts], ['Yulduzcha', [10, 50, 100, 250, 500], u.stars], ['Liga', [1], u.kisses + u.lg_sent - u.lg_base >= 5 ? 1 : 0],
-    ['Profil', [1], u.age ? 1 : 0], ['Shisha ustasi', [1], db.prepare('SELECT COUNT(*) c FROM bottles WHERE user_id = ?').get(id).c ? 1 : 0],
-    ['Yangi kelgan', [1], a.rounds], ['Qurbaqa malika', [1], flag('frog')], ['Ivan shahzoda', [1], flag('ivan')], ['8-mart', [5], row('flower')],
-    ['Qizlar bazmi', [1], flag('girls')], ['Jek Chumchuq', B, sent('piratehat')], ['Dengizchilar kuni', [1], flag('navy')],
-    ['Liga: Pro', [100], u.stars], ['Liga: Magistr', [500], u.stars], ['Liga: Chempion', [1000], u.stars], ['Liga: Oshiq', [200], u.stars],
-    ['Kinoman', [5, 20, 50, 100, 200], got('oscar')], ['Bolalar bayrami', [1], flag('toys')], ['Shirinliklar ishqibozi', [5, 10, 20], row('sweet')],
-    ['Kupidon', B, got('cupidheart')], ['Miya egasi', B, got('slug') + sent('slug')], ['Barista', [5, 10, 20], row('coffee')],
-    ['Somelye', B, got('wine')], ["Tog'lik", B, got('lemonwater')], ['Achchiq qalampir', B, got('chili')], ['Sportchi', B, got('milk')],
-    ['Doimiy mehmon', [10, 20, 30], a.run], ['Xeminguey', B, got('mojito')], ['Guru', [30, 90, 365], a.days], ['Fanat', [30, 60, 180, 300, 600], a.mins],
-    ["To'y", [1], flag('wed')], ['Barmen', [5, 10, 20], row('alco')], ['Meksika', B, got('strawhat')], ['Janob Pomidor', [5, 10, 20, 50, 100], got('g_tomato')],
-    ['Zargar', [5, 10, 20, 50], sent('weddingring1', 'weddingring2', 'weddingring3', 'weddingring4')],
-    ["Qahvaxo'r", [1, 3, 5, 10, 20], sent('latte', 'coffeephoto', 'starbucks')], ["Tog' shohi", [50, 100, 300, 500, 1000], a.table],
-    ['Ekstravert', [3, 10, 20, 40, 70], q.invited.get(id).c], ['Kuba', B, got('romcola')], ['Hushyor', [10], row('soft')],
-    ["Yig'in", [1], flag('caps')], ["O'lik sandig'i", [1], flag('chest')], ['Daniya shahzodasi', [5, 10, 20, 50, 100], got('crown', 'g_crown1', 'g_crown2', 'g_crown3')],
-    ['Motsart', [1], flag('mozart')]
-  ];
-  const add = db.prepare('INSERT OR IGNORE INTO ach_paid (user_id, name, level) VALUES (?, ?, ?)');
-  let hearts = 0, stars = 0;
-  const paid = [];   // klient har biriga alohida oyna ko'rsatadi
-  for (const [name, lv, value] of list) lv.forEach((need, i) => {
-    if (value >= need && add.run(id, name, i + 1).changes) { hearts += ACH_PRIZE[i]; stars++; paid.push({ name, level: i + 1, hearts: ACH_PRIZE[i] }); }
-  });
-  if (hearts) q.addHearts.run(hearts, id);
-  return { hearts, stars, list: paid };
-});
-app.post('/api/ach-claim', auth, (req, res) => {
-  const r = achPay(req.tg.id);
-  res.json(Object.assign(r, r.hearts ? { state: state(req.tg.id) } : {}));
-});
-
 app.post('/api/admin', auth, (req, res) => {
   const me = req.tg.id, role = roleOf(me), b = req.body || {};
   if (role === 'user') return res.status(403).json({ error: 'forbidden' });
@@ -698,20 +634,6 @@ app.post('/api/admin', auth, (req, res) => {
       q.setHearts.run(Math.max(0, u.hearts + d), id);
       log(`${nameOf(id)}: ${d > 0 ? '+' : ''}${d} ❤️`);
     }
-  } else if (b.action === 'give') {
-    // Smayl, musiqa va o'pich: faqat Bosh lider
-    const G = { smile: ['smile_wallet', '😊'], music: ['music', '🎵'], kiss: ['kisses', '💋'], like: ['value', '❤️ yoqtirish'], collect: ['collect_bonus', '💞 yoqtirish olgan'] };
-    const g = Object.prototype.hasOwnProperty.call(G, b.what) && G[b.what], u = validId && q.get.get(id), d = Math.trunc(Number(b.delta));
-    if (role !== 'super') return deny(403, 'forbidden');
-    if (!g || !u || !d || Math.abs(d) > 1000000) return deny(400, 'bad request');
-    // ❤️ yoqtirish soni muxlis qiymatida turadi (son = value - 1), qolganlari users jadvalida
-    if (b.what === 'like') fanQ.ensure.run(id);
-    const cur = b.what === 'like' ? fanQ.get.get(id).value - 1 : u[g[0]];
-    const real = Math.max(0, cur + d) - cur;
-    db.prepare(b.what === 'like' ? 'UPDATE fans SET value = value + ? WHERE owner_id = ?' : `UPDATE users SET ${g[0]} = ${g[0]} + ? WHERE id = ?`).run(real, id);
-    // qo'lda berilgan o'pich liga shartiga (5 ta) sanalmaydi — qoida hammaga bir xil
-    if (b.what === 'kiss') db.prepare('UPDATE users SET lg_base = lg_base + ? WHERE id = ?').run(real, id);
-    log(`${nameOf(id)}: ${real > 0 ? '+' : ''}${real} ${g[1]}`);
   } else if (b.action === 'approveHearts' || b.action === 'rejectHearts') {
     if (role !== 'super') return deny(403, 'forbidden');
     const ok = b.action === 'approveHearts';
@@ -731,9 +653,7 @@ app.post('/api/admin', auth, (req, res) => {
   } else if (b.action === 'closeReport') {
     db.prepare('DELETE FROM reports WHERE rid = ?').run(Math.floor(Number(b.rid)) || 0);
   } else if (b.action !== 'list') return deny(400, 'bad request');
-  const su = validId && roleOf(me) === 'super' ? q.get.get(id) : null;
   res.json({
-    stats: su ? { id, smile: su.smile_wallet, music: su.music, kiss: su.kisses, like: ((fanQ.get.get(id) || { value: 1 }).value) - 1, collect: collectOfUser(id) } : null,
     role: roleOf(me),
     superId: ADMIN_ID,
     pending,
